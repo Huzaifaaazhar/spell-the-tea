@@ -7,6 +7,7 @@ import { EnemyManager } from '../enemies/EnemyManager';
 import { enemyActions, ENEMY_COLOR } from './enemyActions';
 import { enemyTarget, regenerate } from './playerCombat';
 import { useCombat } from './combatStore';
+import { getGame } from '../state/gameStore';
 import { QUERY } from '../physics/groups';
 import { useRegion } from '../regions/regions';
 import { AudioManager } from '../audio/AudioManager';
@@ -102,7 +103,8 @@ export function CombatRuntime() {
     const dt = Math.min(rawDt, 0.05);
     const region = useRegion.getState().current;
     aiContext.now = performance.now();
-    aiContext.dt = dt;
+    // Story moments (cinematics, conversations) freeze the fight.
+    aiContext.dt = getGame().story ? 0 : dt;
     enemyTarget(aiContext.target);
     aiContext.others = EnemyManager.alive(region);
     enemyActions.updateSlams(dt);

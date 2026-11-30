@@ -52,7 +52,12 @@ export async function startGame(page, { story = false } = {}) {
   await page.click('[data-testid=menu-start]');
   await page.waitForFunction(() => window.__mystic.game.getState().screen === 'playing');
   await page.waitForFunction(() => window.__mystic.playerState.position.z > 20, null, { timeout: 30000 });
-  if (!story) await page.evaluate(() => window.__mystic.campaignStore.getState().unlockAll());
+  if (!story)
+    await page.evaluate(() => {
+      // Systems tests: every spell and world available, story scenes off.
+      window.__mystic.campaignStore.getState().unlockAll();
+      window.__mystic.settings.getState().set('cinematics', false);
+    });
 }
 
 export async function teleport(page, position, yaw = 0, pitch = 0) {

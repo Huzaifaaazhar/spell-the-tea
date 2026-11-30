@@ -659,3 +659,6 @@ li.current .obj-box { border-color: var(--amber); box-shadow: 0 0 8px rgba(255, 
 @media (prefers-reduced-motion: reduce) {
   .title-motes i, .title-distort, .portal-swirl { animation: none; display: none; }
 }
+
+/* The spell-ready chip sits above the spell bar when the window is too narrow for both. */
+@media (max-width: 1240px) { .spell-indicator { bottom: 80px; } }

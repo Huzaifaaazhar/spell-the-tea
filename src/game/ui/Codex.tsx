@@ -118,7 +118,7 @@ function MapView() {
   const free = useCampaign((s) => s.freePlay);
   const known = REGION_IDS.filter((r) => r === 'sanctum' || r === current || free || data.unlockedRegions.includes(r));
   const [region, setRegion] = useState<RegionId>(current);
-  const m = regionMap(region);
+  const m = regionMap(region, { archive: data.flags.includes('archive-open') });
   const b = m.bounds;
   const w = b.x1 - b.x0;
   const d = b.z1 - b.z0;

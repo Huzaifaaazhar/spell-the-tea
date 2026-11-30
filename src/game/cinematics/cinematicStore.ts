@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as THREE from 'three';
 import { getGame } from '../state/gameStore';
+import { useSettings } from '../state/settingsStore';
 
 export interface Shot {
   from: THREE.Vector3;
@@ -68,6 +69,12 @@ export const useCinematic = create<CinematicState>((set, get) => ({
   seen: [],
   play: (c, opts) => {
     if (opts?.once && get().seen.includes(c.id)) return;
+    if (!useSettings.getState().cinematics && !c.essential) {
+      // Cinematics switched off: apply what the scene does, without showing it.
+      for (const call of c.calls ?? []) call.fn();
+      c.onEnd?.();
+      return;
+    }
     if (get().current) {
       set({ queue: [...get().queue, c] });
       return;

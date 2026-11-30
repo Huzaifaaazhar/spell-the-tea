@@ -102,7 +102,8 @@ export function RiftSpell() {
     let strongest = 0;
     let changed = false;
     for (const r of live.current.values()) {
-      r.age += dt;
+      // Real time, not frame time: at low frame rates the rift still collapses on schedule.
+      r.age = (performance.now() - r.spell.activeAt) / 1000;
       r.open = r.age < 0.4 ? r.age / 0.4 : r.age > life - 0.5 ? Math.max(0, (life - r.age) / 0.5) : 1;
       strongest = Math.max(strongest, r.open);
       suction(r.center, '#c86bff', PULL_RADIUS * 0.6, 3);

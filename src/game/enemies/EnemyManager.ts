@@ -203,7 +203,7 @@ class EnemyManagerImpl {
         return 0;
       }
       if (e.phase === 1 && !this.isRestrained(e, now)) mult *= 0.3;
-      if (e.phase === 2 && !tags.some((t) => t === 'pierce' || t === 'thrown' || t === 'shatter' || t === 'temporal')) {
+      if (e.phase === 2 && ev.type !== 'temporal' && !tags.some((t) => t === 'pierce' || t === 'thrown' || t === 'shatter')) {
         // Stage three: the ward reflects unpierced attacks.
         this.emit({ type: 'shieldBlock', enemy: e, amount: 0, damage: ev, tags: [...tags, 'reflect'] });
         return 0;

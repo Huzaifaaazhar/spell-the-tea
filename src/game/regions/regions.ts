@@ -159,6 +159,8 @@ interface RegionState {
   reset: () => void;
 }
 
+const requestedAt = new Map<RegionId, number>();
+
 export const useRegion = create<RegionState>((set, get) => ({
   current: 'sanctum',
   loaded: ['sanctum'],
@@ -169,6 +171,7 @@ export const useRegion = create<RegionState>((set, get) => ({
     set({ current, loaded: get().loaded.includes(current) ? get().loaded : [...get().loaded, current] });
   },
   request: (r) => {
+    requestedAt.set(r, performance.now());
     if (!get().loaded.includes(r)) set({ loaded: [...get().loaded, r] });
   },
   markReady: (r, ready) => {
@@ -184,7 +187,9 @@ export const useRegion = create<RegionState>((set, get) => ({
   },
   prune: () => {
     const { loaded, current, pinned } = get();
-    const keep = loaded.filter((r) => r === 'sanctum' || r === current || (pinned[r] ?? 0) > 0);
+    const now = performance.now();
+    // Keep the hub, where you are, anything a portal holds open, and anything asked for recently.
+    const keep = loaded.filter((r) => r === 'sanctum' || r === current || (pinned[r] ?? 0) > 0 || now - (requestedAt.get(r) ?? -1e9) < 20000);
     if (keep.length !== loaded.length) set({ loaded: keep });
   },
   reset: () => set({ current: 'sanctum', loaded: ['sanctum'], pinned: {} }),

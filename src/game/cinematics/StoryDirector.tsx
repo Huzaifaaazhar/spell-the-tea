@@ -81,7 +81,8 @@ export function StoryDirector() {
         // Over the shoulder; nudge toward the listener when Strange speaks.
         pos.copy(playerState.eye).addScaledVector(right, strangeTalking ? 0.55 : 0.4).addScaledVector(dir, strangeTalking ? -0.5 : -0.2);
         pos.y = Math.max(playerState.eye.y - 0.05, head.y - 0.04);
-        look.copy(head).addScaledVector(right, strangeTalking ? 0.25 : 0).setY(head.y - 0.02);
+        // Aim a little below the face so it sits above the dialogue panel.
+        look.copy(head).addScaledVector(right, strangeTalking ? 0.25 : 0).setY(head.y - 0.22);
         cameraDirector.rate = 4;
         directCamera(pos, look, strangeTalking ? 46 : 40);
         dlgFrame.current = true;

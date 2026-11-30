@@ -18,6 +18,13 @@ world-interaction system, three enemy archetypes with boss support, portals to
 a second region (the Proving Grounds) with puzzles, and a reusable VFX and
 procedural audio system.
 
+**Part 3** makes it a game with a story: a five-chapter campaign across five
+connected worlds (the Sanctum, Greenwich Village, the Mystic Realm, the Dark
+Dimension and the Fractured Dimension), a modular mission system, characters
+you talk to, cinematics, a training hall, secrets that need particular spells,
+spell mastery upgrades, the Cloak of Levitation, a procedural score, save
+versioning with recovery, and a final multi-stage boss.
+
 ## Quick start
 
 Requires Node.js 20.19+ or 22.12+.
@@ -48,6 +55,10 @@ The camera only works on `https://` pages or `localhost`.
 | Spells | 1–9, 0 (see table below). Shield, Telekinesis and Mandala last while the key is held |
 | Mouse spells | Left click: Energy Blast. Hold right click: Eldritch Shield |
 | Spell guide | Tab or G (the grimoire) |
+| Journal / map / collection | J / M (the codex) |
+| Talk, examine, take | E (look at a character or object) |
+| Skip a cinematic | Hold E (or Esc); skip a conversation with Esc |
+| Glide (after chapter one) | Hold Space while falling |
 | Gesture preview | T (recognise gestures without casting) |
 | Astral form | Space rises, C descends |
 
@@ -104,6 +115,112 @@ camera, see your tracked landmarks, record your own open-hand / fist / pinch
 shapes, and practise each gesture (nothing is cast while calibrating). Turn on
 **Use gestures to cast spells** there or in Settings.
 
+## The campaign
+
+An original fan story. Before dawn every clock in the Sanctum stops at 4:17,
+and one ring of the Orrery of the Nine Spheres is cracked straight through.
+The Orrery turns out to be the lock that keeps nine worlds apart, and Kaelen
+Voss, a former student of Kamar-Taj, is weaving them together.
+
+| Chapter | Where | Missions |
+| --- | --- | --- |
+| 1. The Disturbance | Sanctum, Bleecker Street | *A Tremor in the Sanctum* (movement, the Orrery, Wong, the Mirror of Hands, the Cloak), *First Wards* (Shield and Blast taught by Wong's drill), *Bleecker Street* (Theo, the first fracture and creature, the first shard) |
+| 2. The Sanctum | Sanctum | *What the Orrery Remembers* (three accounts in the library, Maya), *The Apprentice's Trials* (training hall), *The Hidden Archive* (telekinesis opens a secret room; Voss's name), *Opening the Way* (the Gate of Many Worlds) |
+| 3. The Fracture | New York | *Streets of Glass* (Detective Ruiz; three fractures: Laurel Street, Mercer Alley with trapped civilians, the rooftops; optional: protect the Night Owl Diner), *The Thing in Concord Square* (the Rift Behemoth) |
+| 4. Beyond Reality | Mystic Realm, Dark Dimension | *The Proving Grounds* (the Archivist, four seals, the Warden, the true purpose of the Orrery), *The Loom in the Dark* (gravity wells, three anchors that each need a different technique, the Hollow Choir) |
+| 5. The Final Convergence | Fractured Dimension | *The Fractured Dimension* (shifting paths, three ring puzzles: telekinesis, time, astral; hold the Orrery), *The Seamwright* (three-stage boss), the ending, and an epilogue |
+
+Side missions: *Mastery of the Forms* (silver in all seven trials) and *The
+Collector* (hidden artefacts). Chapters begin with a title-card cinematic;
+first arrivals, boss entrances, discoveries and the ending have short,
+skippable cinematics.
+
+### Missions
+
+Each mission (`src/game/campaign/missions.ts`) defines its id, chapter,
+location, narrative intro, staged objectives (required and optional), the
+spells it uses, encounters, interactables, rewards (XP, spells, regions,
+flags, mastery), outcome text and unlock requirements. Objective types: reach
+a location, investigate, talk, defeat (encounter or kills), protect, open a
+portal, solve a puzzle, find a relic, survive, timed, cast, enter a region,
+flag, training rank. The state machine (`missionLogic.ts`) is pure and unit
+tested, including a full simulated playthrough of all five chapters.
+Behaviour that the world needs (start an encounter when you walk into its
+area, Wong's training bolts, the diner defence) lives in
+`CampaignRuntime.tsx`, keyed by mission and objective.
+
+### Worlds
+
+| Region | Identity | Highlights |
+| --- | --- | --- |
+| Sanctum Sanctorum | Warm wine and gilt, candlelight | Hub, training hall with seven trials, hidden archive, Mirror of Hands, Gate of Many Worlds |
+| Greenwich Village | Night city, sodium lamps, a crack across the sky | Bleecker Street, Concord Square, Mercer Alley and its fire escape, rooftops, the Night Owl Diner interior, a hidden garden |
+| Mystic Realm | Violet sky, amber temples, floating islands | The Proving Grounds' seals, temples and the Warden |
+| Dark Dimension | Magenta vortex, obsidian, low gravity | Gravity wells, floating ziggurats, the Loom |
+| Fractured Dimension | Prismatic seams, pieces of every world | Shifting paths, the giant broken Orrery, the final battle |
+
+Regions are code-split and mount only when needed (you are there, a portal
+looks into them, or you are about to arrive), then unload. Each has its own
+layout, lighting, sky, fog, music, ambience, interactables, encounters, story
+locations and portal anchor.
+
+### Portals and travel
+
+- **The Gate of Many Worlds** (portal chamber): touch it to open a *stable*
+  portal to an unlocked world; touch again to choose another.
+- **The Sling Ring**: from the Sanctum it opens to the world the Gate is
+  attuned to; anywhere else it leads home. Placement is validated, the far
+  side loads while you trace the ring, and you cannot cross until it is ready.
+  A live view of the destination is rendered at reduced resolution (Medium and
+  High quality).
+- **Doors**: the Sanctum's front doors lead onto Bleecker Street (and back),
+  with a fade and the destination's name.
+
+### Characters
+
+Wong (the Sanctum's librarian), and original characters: Maya Okafor
+(apprentice), Theo Marchetti (newsstand), Detective Lena Ruiz, the Archivist
+(a spirit), the people of the Village, and Kaelen Voss. Characters are built
+from stylised procedural parts (robes, coats, faces with blinking eyes and
+talking mouths) and animate idle breathing, walking, looking at you,
+gesturing, flinching from nearby magic and cowering from monsters. Talking
+frames the speaker over your shoulder.
+
+### Progression
+
+- Sorcerer rank from XP (missions, enemies, secrets, trials).
+- Spell mastery grows with use and trials; each level adds a modest upgrade
+  (e.g. +10% shield duration, +1.2 m telekinetic reach, +4 s portal stability,
+  +0.35 s bindings, +0.5 s time slow). Nothing removes the need for
+  combinations: guardians still require them.
+- **Training hall** (Maya's seven sigils): Aegis Discipline (shield),
+  Moving Marks (blast accuracy), Weight of Will (telekinesis placement),
+  Doorways (portal placement), The Binding Dance (bands on moving targets),
+  Forms of the Hand (real gesture accuracy, camera), Converging Arts (timed
+  combinations). Bronze/silver/gold, best scores and specific feedback.
+- **Secrets**: artefacts and journal pages in every world. Some need spells:
+  the whip pulls open a warded grate; Time mends the broken statue in Concord
+  Square; astral form reveals a hidden door to a secret garden and a
+  spirit-only feather; a rift frees an eye-stone; the cloak's glide reaches a
+  rooftop.
+- **The Cloak of Levitation** joins you in chapter one (a short cinematic):
+  hold Space while falling to glide. Its edges appear in the corners of your
+  view only while sprinting, falling or gliding.
+
+### Bosses
+
+- **Rift Behemoth** (chapter 3): armoured; charges in straight lines.
+  Sidestep so it hits something solid and is stunned (double damage);
+  thrown objects and Shatter always land.
+- **Warden of the Threshold** (chapter 4): frontal shield; bind it, lash it,
+  rift it or fire an Aegis Bolt.
+- **Kaelen Voss, the Seamwright** (chapter 5): *Woven Aegis* (a barrier
+  held by three pylons only thrown objects, the whip, rifts or the mandala
+  can break) → *Unweaving* (he blinks and channels a pulse: bind him to
+  interrupt and expose him, shield or mandala against the pulse) →
+  *Convergence* (his ward reflects bolts: pierce it with an Aegis Bolt or
+  hurl things at him). He summons ravagers and wraiths throughout.
+
 ## Architecture
 
 ```
@@ -133,7 +250,17 @@ src/
     audio/              procedural Web Audio (ambience, footsteps, spells, UI)
     state/              Zustand stores (game, settings, tracking status, gesture status)
     save/               IndexedDB persistence (settings, calibration, save game)
-    ui/                 title, pause, settings, controls, calibration, HUD
+    ui/                 title, pause, settings, controls, calibration, HUD, codex
+                        (journal, map, collection), story UI (dialogue, cinematics, banners)
+    campaign/           missions, chapters, mission state machine, store, effects,
+                        runtime (event bridge + scripts), locations, collectibles
+    npc/                character definitions, procedural character model, NPC layer
+    dialogue/           conversations and dialogue store
+    cinematics/         cinematic store, library (chapter/arrival/boss/ending), director
+    training/           trial definitions/scoring and the training system
+    progression/        mastery upgrades
+    regions/            region registry, travel, portals, regionKit, and one module per
+                        world: newyork/, proving/ (Mystic Realm), dark/, fractured/
 ```
 
 Data flow for casting:
@@ -175,6 +302,7 @@ npm run typecheck
 npm run e2e          # all browser tests (Playwright); starts Vite if needed
 npm run e2e:core     # Part 1 suite (movement, collision, UI, webcam tracking)
 npm run e2e:spells   # Part 2 suite (every spell, enemies, puzzles, portals, combos)
+npm run e2e:campaign # Part 3 suite (story, dialogue, travel, chapters, bosses, ending, UI)
 ```
 
 The e2e suite needs `ffmpeg` and Playwright's Chromium (`npx playwright install
@@ -212,6 +340,17 @@ With the webcam on, open **Gesture calibration** and use the practice list:
 each gesture shows live progress and a strictness slider; nothing is cast
 there. In game, press **T** for gesture preview (recognised gestures are shown
 but not cast).
+
+## Saving
+
+Saves live in IndexedDB (`mystic-arts` database): campaign progress, current
+chapter and region, position, unlocked spells and regions, mastery,
+collected artefacts, training records, puzzle state and seen cinematics.
+Settings and gesture calibration are stored separately and survive a new
+game. Saves are versioned (v1 saves from Part 1/2 are migrated), validated on
+load, and every write keeps the previous save as a backup that is used if the
+latest one is damaged. **No webcam frames or landmarks are ever stored.**
+The game autosaves every 30 seconds, at story milestones and when you pause.
 
 ## Known limitations (Part 2)
 

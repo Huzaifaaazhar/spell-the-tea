@@ -147,7 +147,8 @@ export function bossIntro(id: string, name: string, epithet: string, pos: THREE.
 export function vossAppears(center: THREE.Vector3): Cinematic {
   return {
     id: 'voss-appears',
-    shots: [shot(center.clone().add(V(9, 3, 12)), center.clone().add(V(5, 3.4, 8)), center.clone().add(V(0, 3, 0)), center.clone().add(V(0, 4, 0)), 5, 50)],
+    // From inside the Orrery's inner ring, so its rings frame him instead of hiding him.
+    shots: [shot(center.clone().add(V(2.6, 0.6, 3.2)), center.clone().add(V(1.5, 0.9, 2.4)), center.clone().add(V(0, 1.6, 0)), center.clone().add(V(0, 1.9, 0)), 5, 52)],
     lines: [
       { at: 0.5, dur: 4.2, speaker: 'voss', text: '“You think the walls between worlds are mercy. They are a cage.”' },
       { at: 4.8, dur: 3.6, speaker: 'voss', text: '“I am going to open it, Stephen. With or without you.”' },

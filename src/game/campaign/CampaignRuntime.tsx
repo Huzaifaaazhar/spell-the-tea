@@ -289,12 +289,12 @@ export function CampaignRuntime() {
       if (!tr || tr.region !== region || !EncounterDirector.has(tr.encounter) || EncounterDirector.isComplete(tr.encounter)) continue;
       if (Math.hypot(feet.x - tr.center.x, feet.z - tr.center.z) > tr.radius || Math.abs(feet.y - tr.center.y) > 6) continue;
       if (tr.checkpoint) playerCombatHooks.checkpoint = { region: tr.region, ...tr.checkpoint };
+      // The fight begins under the intro (enemies are frozen while it plays).
+      EncounterDirector.start(tr.encounter);
       if (tr.intro && !introsSeen.current.has(tr.encounter)) {
         introsSeen.current.add(tr.encounter);
-        const c = tr.intro();
-        c.onEnd = () => EncounterDirector.start(tr.encounter);
-        useCinematic.getState().play(c);
-      } else EncounterDirector.start(tr.encounter);
+        useCinematic.getState().play(tr.intro());
+      }
       break;
     }
   });

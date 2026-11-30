@@ -62,7 +62,8 @@ function watchErrors(page) {
 
 async function openGame(page, query = '') {
   // ?testhooks exposes read-only handles (window.__mystic) in production builds too.
-  await page.goto(`${BASE}/?testhooks${query ? `&${query.replace(/^\?/, '')}` : ''}`);
+  // nointro: these tests exercise the foundation systems, not the story's opening cinematic.
+  await page.goto(`${BASE}/?testhooks&nointro${query ? `&${query.replace(/^\?/, '')}` : ''}`);
   await page.waitForSelector('[data-testid=menu-start]', { timeout: 90000 });
   await page.evaluate(() => window.__mystic.settings.getState().set('quality', 'low'));
 }
@@ -71,6 +72,11 @@ async function startGame(page) {
   await page.click('[data-testid=menu-start]');
   await page.waitForFunction(() => window.__mystic.game.getState().screen === 'playing');
   await page.waitForFunction(() => window.__mystic.playerState.position.z > 20, null, { timeout: 30000 });
+  // Free play: every spell available (the campaign's spell unlocks are tested in run-campaign).
+  await page.evaluate(() => {
+    window.__mystic.campaignStore.getState().unlockAll();
+    window.__mystic.settings.getState().set('cinematics', false);
+  });
 }
 
 async function teleport(page, position, yaw = 0, pitch = 0) {

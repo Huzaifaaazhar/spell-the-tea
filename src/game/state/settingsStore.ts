@@ -34,6 +34,8 @@ export interface Settings {
   keyboardSpells: boolean;
   /** Skip story cinematics automatically after the first viewing. */
   skipSeenCinematics: boolean;
+  /** Play story cinematics at all (off: they resolve instantly; the ending still plays). */
+  cinematics: boolean;
   /** Subtitles and objective text size. */
   textScale: number;
 }
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gestureSensitivity: 1,
   keyboardSpells: true,
   skipSeenCinematics: false,
+  cinematics: true,
   textScale: 1,
 };
 

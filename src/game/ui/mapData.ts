@@ -30,15 +30,19 @@ const circle = (cls: string, x: number, z: number, r: number): MapShape => ({ ki
 let cache: Partial<Record<RegionId, RegionMap>> = {};
 
 /** Schematic maps in each region's local coordinates (built from the same layout data as the world). */
-export function regionMap(id: RegionId): RegionMap {
-  if (cache[id]) return cache[id]!;
+export function regionMap(id: RegionId, opts: { archive?: boolean } = {}): RegionMap {
+  const key = `${id}${opts.archive ? '+a' : ''}` as RegionId;
+  if (cache[key]) return cache[key]!;
   let m: RegionMap;
   switch (id) {
     case 'sanctum':
       m = {
         bounds: { x0: -32, x1: 32, z0: -42, z1: 32 },
-        shapes: ROOMS.map((r) => rect(r.id === 'relics' ? 'room upper' : r.id === 'archive' ? 'room secret' : 'room', r.min[0], r.max[0], r.min[2], r.max[2])),
-        labels: ROOMS.filter((r) => r.id !== 'relics').map((r) => ({ x: (r.min[0] + r.max[0]) / 2, z: (r.min[2] + r.max[2]) / 2, text: r.name.replace('Library of the Ancients', 'Library') })),
+        // The hidden archive stays off the map until it is found; the relics hall is upstairs.
+        shapes: ROOMS.filter((r) => r.id !== 'archive' || opts.archive).map((r) => rect(r.id === 'relics' ? 'room upper' : r.id === 'archive' ? 'room secret' : 'room', r.min[0], r.max[0], r.min[2], r.max[2])),
+        labels: ROOMS.filter((r) => r.id !== 'relics' && r.id !== 'archive' && r.id !== 'corridor')
+          .map((r): MapLabel => ({ x: (r.min[0] + r.max[0]) / 2, z: (r.min[2] + r.max[2]) / 2, text: r.name.replace('Library of the Ancients', 'Library') }))
+          .concat(opts.archive ? [{ x: -5.1, z: -14, text: 'Archive', size: 0.7 }] : []),
       };
       break;
     case 'newyork':
@@ -91,7 +95,7 @@ export function regionMap(id: RegionId): RegionMap {
       };
       break;
   }
-  cache = { ...cache, [id]: m };
+  cache = { ...cache, [key]: m };
   return m;
 }
 

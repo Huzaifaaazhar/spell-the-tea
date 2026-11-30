@@ -26,6 +26,8 @@ function anchorFor(p: PropDef): THREE.Vector3 {
   if (fp.kind === 'box') h = Math.min(1.5, fp.half[1] * 1.3);
   if (fp.kind === 'cylinder') h = Math.min(1.5, fp.halfHeight * 1.4);
   if (p.type === 'portalRing') h = 2.4;
+  // The armillary sphere sits well above the Orrery's base (its collider is 1.2 m tall).
+  if (p.type === 'orrery') h = 2.0;
   if (p.type === 'painting') h = 0;
   if (p.type === 'frontDoor') h = 1.7;
   return new THREE.Vector3(p.pos[0], p.pos[1] + h, p.pos[2]);

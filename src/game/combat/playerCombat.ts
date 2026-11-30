@@ -31,7 +31,8 @@ export function enemyTarget(out = new THREE.Vector3()) {
 export function damagePlayer(ev: DamageEvent) {
   const g = getGame();
   const c = useCombat.getState();
-  if (g.screen !== 'playing' || c.dead) return;
+  // Nobody gets hurt while the camera is away (cinematics, conversations).
+  if (g.screen !== 'playing' || c.dead || g.story) return;
   let amount = ev.amount;
   if (playerState.mode === 'astral') {
     // The abandoned body is vulnerable; being hurt pulls the spirit home.

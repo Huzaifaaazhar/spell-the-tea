@@ -134,6 +134,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       ))}
 
       <h3 className="section-title">Story and text</h3>
+      <SettingRow label="Story cinematics" help="Short scenes for chapters, arrivals, bosses and discoveries. Off skips them (the ending always plays).">
+        <Switch label="Story cinematics" checked={s.cinematics} onChange={(v) => s.set('cinematics', v)} />
+      </SettingRow>
       <SettingRow label="Skip cinematics I have seen" help="Story scenes always play the first time; this skips repeats. Any scene can be skipped by holding E.">
         <Switch label="Skip cinematics I have seen" checked={s.skipSeenCinematics} onChange={(v) => s.set('skipSeenCinematics', v)} />
       </SettingRow>
