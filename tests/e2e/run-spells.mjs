@@ -99,6 +99,7 @@ test('Crimson Bands: binds an enemy, which then shatters under an Energy Blast',
   await face(page, [26, 0.6, 9]);
   await page.keyboard.press('Digit4');
   await waitFor(page, (i) => window.__mystic.EnemyManager.isRestrained(window.__mystic.EnemyManager.get(i)), id, 15000, 'ravager bound by the bands');
+  await page.evaluate(() => (window.__boundAt = Math.round(performance.now())));
   const a = (await enemy(page, id)).pos;
   await page.waitForTimeout(1200);
   const b = await enemy(page, id);
@@ -109,7 +110,8 @@ test('Crimson Bands: binds an enemy, which then shatters under an Energy Blast',
   // (Screenshot after firing: software rendering makes it slow enough to outlast the bind.)
   await page.screenshot({ path: join(OUT, 'spell-bands.png') });
   await waitFor(page, () => window.__mystic.progress.getState().combos.includes('shatter'), null, 15000, 'shatter combination').catch(async (e) => {
-    throw new Error(`${e.message}; enemy ${JSON.stringify(await enemy(page, id))}; spells ${(await spells(page)).join(',')}`);
+    const t = await page.evaluate((i) => ({ now: Math.round(performance.now()), until: Math.round(window.__mystic.EnemyManager.get(i)?.restrainedUntil ?? 0), times: window.__spellTimes, boundAt: window.__boundAt }), id);
+    throw new Error(`${e.message}; enemy ${JSON.stringify(await enemy(page, id))}; ${JSON.stringify(t)}`);
   });
   assert((await enemy(page, id))?.state !== undefined, 'enemy exists');
   await page.close();
@@ -184,7 +186,10 @@ test('Sling Ring Portal: validates placement, opens a live portal, carries the p
     const o = m.worldObjects.get('pg-stone-0');
     o.teleport(new m.THREE.Vector3(400, 1.2, 31.2), new m.THREE.Vector3(0, 0, 7));
   });
-  await waitFor(page, () => window.__mystic.worldObjects.get('pg-stone-0').region === 'sanctum', null, 15000);
+  await waitFor(page, () => window.__mystic.worldObjects.get('pg-stone-0').region === 'sanctum', null, 15000).catch(async (e) => {
+    const portals = await page.evaluate(() => window.__mystic.PortalStore.all().map((p) => ({ region: p.region, c: p.center.toArray().map((x) => +x.toFixed(2)), open: p.open, closesIn: Math.round(p.closesAt - performance.now()) })));
+    throw new Error(`${e.message}; stone ${JSON.stringify(await objectState(page, 'pg-stone-0'))}; portals ${JSON.stringify(portals)}`);
+  });
   assert((await page.evaluate(() => window.__mystic.progress.getState().combos)).includes('looking-ring'), 'portal + object combination');
   assert(errors.length === 0, errors.join('; '));
   await page.close();
@@ -255,7 +260,9 @@ test('Time Manipulation: rewinds an object’s recent movement', async ({ browse
   const moved = (await objectState(page, 'train-stone-2')).pos;
   assert(Math.hypot(moved[0] - start[0], moved[2] - start[2]) > 1, 'the stone should have been knocked away');
   await page.keyboard.press('Digit0');
-  await waitFor(page, () => window.__mystic.worldObjects.get('train-stone-2').reversing, null, 15000);
+  await waitFor(page, () => window.__mystic.worldObjects.get('train-stone-2').reversing, null, 15000).catch(async (e) => {
+    throw new Error(`${e.message}; spells ${(await spells(page)).join(',')}; stone ${JSON.stringify(await objectState(page, 'train-stone-2'))}; start ${start}`);
+  });
   await page.screenshot({ path: join(OUT, 'spell-time.png') });
   await waitFor(page, () => !window.__mystic.worldObjects.get('train-stone-2').reversing, null, 20000);
   const back = (await objectState(page, 'train-stone-2')).pos;
@@ -300,7 +307,10 @@ test('Proving Grounds: beam puzzle, breakable wall, rune, platform, astral veil 
   await page.screenshot({ path: join(OUT, 'proving-wall.png') });
   await face(page, [421.5, 1.4, 4]);
   await page.keyboard.press('Digit2');
-  await waitFor(page, () => window.__mystic.mechanisms.getState().runes.ember, null, 15000);
+  await waitFor(page, () => window.__mystic.mechanisms.getState().runes.ember, null, 15000).catch(async (e) => {
+    const diag = await page.evaluate(() => ({ eye: window.__mystic.playerState.eye.toArray(), fwd: window.__mystic.playerState.forward.toArray(), proj: window.__mystic.Projectiles.all().map((p) => [p.source, p.alive, p.pos.toArray().map((x) => +x.toFixed(2))]) }));
+    throw new Error(`${e.message}; spells ${(await spells(page)).slice(-6).join(',')}; ${JSON.stringify(diag)}`);
+  });
   // Time restores the broken wall (environment + time combination).
   await page.keyboard.press('Digit0');
   await waitFor(page, () => !window.__mystic.worldObjects.get('pg-wall').destroyed, null, 15000);

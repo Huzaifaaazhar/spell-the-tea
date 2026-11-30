@@ -107,6 +107,7 @@ export async function recordSpells(page) {
     window.__cooldownAtEnd = {};
     window.__mystic.SpellSystem.subscribe((e) => {
       window.__spells.push(`${e.kind}:${e.spell.type}${e.reason ? ':' + e.reason : ''}`);
+      (window.__spellTimes ??= []).push(`${e.kind}:${e.spell.type}@${Math.round(performance.now())}`);
       if (e.kind === 'end') window.__cooldownAtEnd[e.spell.type] = window.__mystic.SpellSystem.cooldownRemaining(e.spell.type);
     });
   });
@@ -117,8 +118,9 @@ export async function waitFor(page, fn, arg, timeout = 20000, label) {
   try {
     await page.waitForFunction(fn, arg, { timeout, polling: 100 });
   } catch (e) {
-    if (label) throw new Error(`timed out (${timeout} ms) waiting for: ${label}`);
-    throw e;
+    if (!String(e?.message).includes('Timeout')) throw e;
+    const what = label ?? String(fn).replace(/\s+/g, ' ').replace(/window\.__mystic\./g, '').slice(0, 140);
+    throw new Error(`timed out (${timeout} ms) waiting for: ${what}`);
   }
 }
 
