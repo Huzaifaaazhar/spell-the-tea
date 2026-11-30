@@ -43,6 +43,30 @@ npm run preview      # http://localhost:4173
 
 The camera only works on `https://` pages or `localhost`.
 
+## Deploying to GitHub Pages
+
+`.github/workflows/pages.yml` builds the game (with the unit tests) and publishes it to
+`https://<owner>.github.io/<repo>/` on every push to `main` or the development branch,
+or on demand from the Actions tab ("Deploy to GitHub Pages" → Run workflow).
+
+One-time setup in the repository on GitHub:
+
+1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
+2. If you deploy from a branch other than the default one, allow it under
+   **Settings → Environments → github-pages → Deployment branches and tags**
+   (by default only the default branch may deploy).
+
+The site is served from `/<repo>/`, so the workflow builds with
+`vite build --base=/<repo>/`. To try the same build locally:
+
+```bash
+npx vite build --base=/spell-the-tea/
+npx vite preview --base=/spell-the-tea/   # http://localhost:4173/spell-the-tea/
+```
+
+Saves live in the browser's IndexedDB for the `<owner>.github.io` origin, so they are
+separate from saves made on `localhost`.
+
 ## Controls
 
 | Action | Input |
