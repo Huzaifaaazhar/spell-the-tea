@@ -374,3 +374,37 @@ The game autosaves every 30 seconds, at story milestones and when you pause.
   so they check behaviour and relative frame rate, not absolute performance.
   Gameplay timing that depends on frame rate (thrown-object impacts,
   rewinds) is written against real time and swept positions for this reason.
+
+## Known limitations (Part 3)
+
+- **Live gestures**: as in Part 2, gesture recognition is verified with
+  synthetic landmark sequences and with real MediaPipe landmarks from still
+  photos (shield and fist-burst blast). The motion gestures and the
+  Forms of the Hand trial have not been exercised with a live webcam here.
+- **Characters** are stylised procedural figures with procedural animation
+  (no skeletal rigs, no lip-sync). Dialogue is text with a procedural voice
+  murmur; there is no recorded voice acting.
+- **Cinematics** are camera moves over the live scene with title cards and
+  subtitles; apart from the cloak's flight and the Orrery, nothing is
+  hand-animated.
+- **New York** is a few blocks around the Sanctum, bounded by the fracture;
+  the only interiors are the Sanctum and the Night Owl Diner. Civilians walk
+  set routes. Enemies steer rather than path-find.
+- **Music and ambience** are generated live from simple rules: atmospheric,
+  but not a composed score.
+- **Controls** need a keyboard and mouse (no touch or gamepad). Small
+  screens were checked for the menus, codex and HUD.
+- **One save slot** (plus its automatic backup).
+- **Performance** was measured only under software rendering in the test
+  container (3–10 fps there), so absolute frame rates on real GPUs are not
+  verified. The architecture keeps costs bounded: regions load and unload,
+  static geometry is merged per material (a handful of draw calls per
+  region), lights in unloaded or unseen regions are off, distant characters
+  are not drawn, portal previews render one destination at reduced
+  resolution, and quality settings scale resolution, bloom and shadows.
+- The campaign browser tests drive the main path with real interactions
+  (walking, looking, E, spell keys, telekinesis, the Gate, doors) but
+  fast-forward some outcomes through test hooks (finishing fights, placing
+  ward stones and shards) where the underlying mechanic is covered by its
+  own test.
+

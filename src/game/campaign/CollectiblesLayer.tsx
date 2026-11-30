@@ -62,7 +62,7 @@ function Collectible({ def }: { def: CollectibleDef }) {
     if (!g) return;
     const d = useCampaign.getState().data;
     const astralOnly = def.gate.kind === 'astral';
-    const show = !d.collected.includes(def.id) && (def.gate.kind !== 'objective' || isReachable(def, d)) && (!astralOnly || playerState.mode === 'astral');
+    const show = !d.collected.includes(def.id) && (def.gate.kind !== 'objective' || isReachable(def, d)) && (!astralOnly || playerState.mode === 'astral') && pos.distanceTo(playerState.position) < 45;
     g.visible = show;
     if (!show) return;
     const t = s.clock.elapsedTime;

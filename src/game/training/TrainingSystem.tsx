@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { CHALLENGES, challengeById, feedbackFor, rankFor, RANK_LABELS, useTraining, type ChallengeDef, type ChallengeId } from './challenges';
 import { Interactables } from '../interaction/interactables';
 import { campaign, useCampaign } from '../campaign/campaignStore';
-import { getGame } from '../state/gameStore';
+import { getGame, useGame } from '../state/gameStore';
 import { playerState } from '../player/playerState';
 import { Projectiles } from '../combat/projectiles';
 import { worldObjects } from '../world/objects/registry';
@@ -107,6 +107,7 @@ export function TrainingSystem() {
   const doorMeshes = useRef<THREE.Mesh[]>([]);
   const uiTimer = useRef(0);
   const region = useRegion((s) => s.current);
+  const room = useGame((s) => s.currentRoom);
   const glow = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb040').multiplyScalar(2), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), []);
   const padMat = useMemo(() => new THREE.MeshBasicMaterial({ map: mandalaTexture(0), color: new THREE.Color('#ffd08a').multiplyScalar(1.5), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), []);
   useEffect(() => () => (glow.dispose(), padMat.dispose()), [glow, padMat]);
@@ -408,7 +409,7 @@ export function TrainingSystem() {
 
   if (region !== 'sanctum') return null;
   return (
-    <>
+    <group visible={room === 'training' || room === 'hall'}>
       {CHALLENGES.map((c) => (
         <Sigil key={c.id} def={c} onStart={onStart} />
       ))}
@@ -435,7 +436,7 @@ export function TrainingSystem() {
           <ringGeometry args={[1.6, 1.8, 48]} />
         </mesh>
       ))}
-    </>
+    </group>
   );
 }
 

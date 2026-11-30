@@ -163,7 +163,7 @@ function NPC({ def, place }: { def: NPCDef; place: Placement }) {
     promptPos.copy(pos).setY(pos.y + 1.45 * def.look.height);
     headPos.copy(pos);
     // Far-away characters skip rendering (cheap LOD).
-    g.visible = near < 70;
+    g.visible = near < (place.region === 'sanctum' ? 32 : 70);
   });
 
   return (

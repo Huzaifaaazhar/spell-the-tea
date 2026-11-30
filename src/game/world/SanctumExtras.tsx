@@ -238,20 +238,33 @@ export function SanctumExtras() {
     if (!data.flags.includes('archive-open') && Math.random() < 0.04 && playerState.position.z < -8) motes(new THREE.Vector3(-2.0, 1.2 + Math.random(), -14), '#ffd08a', 0.6, 1);
   });
 
+  // Like the Sanctum's rooms, these are only drawn where they can be seen from.
+  const room = useGame((s) => s.currentRoom);
+  const inRoom = (...rooms: string[]) => rooms.includes(room);
   return (
     <>
-      <MirrorOfHands />
-      {JOURNALS.map((j) => (
-        <OpenBook key={j.id} position={j.pos} glow={() => readingActive && !useCampaign.getState().data.missions['m2-library']?.objectives.read.seen.includes(j.id)} />
-      ))}
-      <SecretPanel />
+      <group visible={inRoom('foyer', 'hall')}>
+        <MirrorOfHands />
+      </group>
+      <group visible={inRoom('library', 'hall')}>
+        {JOURNALS.map((j) => (
+          <OpenBook key={j.id} position={j.pos} glow={() => readingActive && !useCampaign.getState().data.missions['m2-library']?.objectives.read.seen.includes(j.id)} />
+        ))}
+      </group>
+      <group visible={inRoom('corridor', 'archive', 'hall', 'portal')}>
+        <SecretPanel />
+      </group>
       <CodexLever />
-      <BellGrate />
-      <OpenBook position={[-5.2, 0.9, -16.4]} glow={() => useCampaign.getState().data.missions['m2-archive']?.status === 'active'} />
-      {/* Pedestal for the stitched sigil */}
-      <mesh material={getMaterial('surface:darkStone')} position={[-6.8, 0.45, -11.2]} castShadow>
-        <cylinderGeometry args={[0.22, 0.28, 0.9, 10]} />
-      </mesh>
+      <group visible={inRoom('hall', 'relics')}>
+        <BellGrate />
+      </group>
+      <group visible={inRoom('archive', 'corridor')}>
+        <OpenBook position={[-5.2, 0.9, -16.4]} glow={() => useCampaign.getState().data.missions['m2-archive']?.status === 'active'} />
+        {/* Pedestal for the stitched sigil */}
+        <mesh material={getMaterial('surface:darkStone')} position={[-6.8, 0.45, -11.2]} castShadow>
+          <cylinderGeometry args={[0.22, 0.28, 0.9, 10]} />
+        </mesh>
+      </group>
     </>
   );
 }

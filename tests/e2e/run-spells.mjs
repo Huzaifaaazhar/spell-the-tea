@@ -50,8 +50,7 @@ test('Eldritch Shield: blocks projectiles while held, releases, then cools down'
   // Measured at the moment the shield ends, so a slow page cannot let it lapse first.
   assert((await page.evaluate(() => window.__cooldownAtEnd.CAST_SHIELD)) > 1500, 'shield cooldown should start after release');
   await page.keyboard.press('Digit1');
-  await page.waitForTimeout(150);
-  assert((await spells(page)).includes('rejected:CAST_SHIELD:cooldown'), 'recast during cooldown must be refused');
+  await waitFor(page, () => window.__spells.includes('rejected:CAST_SHIELD:cooldown'), null, 4000, 'recast during cooldown must be refused');
   await enemyShot(page, [25, 1.6, 9]);
   assert((await hp(page)) < 100, 'without the shield the orb should hurt');
   assert(errors.length === 0, errors.join('; '));
@@ -144,7 +143,8 @@ test('Telekinesis: lifts a highlighted object, steers it, throws it (and only el
 
 test('Telekinesis throw hits an enemy (Hurl combination)', async ({ browser }) => {
   const { page } = await fresh(browser);
-  const id = await spawnEnemy(page, 'ravager', 'sanctum', [13.4, 0, 9.8], 20000);
+  // Bound for the whole test (slow software rendering makes the setup take a while).
+  const id = await spawnEnemy(page, 'ravager', 'sanctum', [13.4, 0, 9.8], 90000);
   await teleport(page, [19.5, 0.05, 9.8], W);
   await face(page, [16.4, 0.3, 9.8]);
   await page.keyboard.down('Digit5');
