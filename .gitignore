@@ -1,0 +1,6 @@
+node_modules
+dist
+*.tsbuildinfo
+public/mediapipe/
+test-results/
+.DS_Store

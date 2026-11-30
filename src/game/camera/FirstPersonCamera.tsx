@@ -1,0 +1,61 @@
+import { useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { playerState } from '../player/playerState';
+import { PLAYER_CONFIG as C } from '../player/playerConfig';
+import { getSettings } from '../state/settingsStore';
+
+const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+/**
+ * Positions the camera at the player's eyes. Vertical position is smoothed
+ * only while grounded (step-ups on stairs) so jumps stay crisp. Head bob is
+ * subtle and optional. No roll, no shake during normal movement.
+ */
+export function FirstPersonCamera() {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const smoothY = useRef<number | null>(null);
+  const bob = useRef(0);
+  const dip = useRef(0);
+  const fov = useRef(getSettings().fov);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 20);
+    const s = getSettings();
+    const p = playerState.position;
+    const targetY = p.y + C.eyeHeight;
+    if (smoothY.current === null || Math.abs(targetY - smoothY.current) > 1.5) smoothY.current = targetY;
+    if (playerState.grounded) smoothY.current += (targetY - smoothY.current) * (1 - Math.exp(-dt * 22));
+    else smoothY.current = targetY;
+
+    // Head bob: tiny vertical bounce tied to distance walked.
+    const bobTarget = s.headBob && playerState.grounded ? playerState.moveAmount : 0;
+    bob.current += (bobTarget - bob.current) * (1 - Math.exp(-dt * 8));
+    const phase = playerState.stride * C.headBobFrequency * Math.PI;
+    const bobY = Math.abs(Math.sin(phase)) * C.headBobAmplitude * bob.current;
+
+    // Landing dip.
+    if (playerState.landedImpulse > 0) {
+      dip.current = Math.max(dip.current, playerState.landedImpulse * 0.08);
+      playerState.landedImpulse = 0;
+    }
+    dip.current += (0 - dip.current) * (1 - Math.exp(-dt * 9));
+
+    camera.position.set(p.x, smoothY.current + bobY - dip.current, p.z);
+    euler.set(playerState.pitch, playerState.yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+
+    // Gentle FOV widening when sprinting.
+    const targetFov = s.fov + (playerState.sprinting ? 5 : 0);
+    fov.current += (targetFov - fov.current) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(camera.fov - fov.current) > 0.01) {
+      camera.fov = fov.current;
+      camera.updateProjectionMatrix();
+    }
+
+    playerState.eye.copy(camera.position);
+    camera.getWorldDirection(playerState.forward);
+  }, -5);
+
+  return null;
+}

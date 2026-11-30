@@ -1,0 +1,76 @@
+import { create } from 'zustand';
+import { dbGet, dbSet } from '../save/db';
+
+export type QualityLevel = 'low' | 'medium' | 'high';
+
+export interface Settings {
+  mouseSensitivity: number; // multiplier, 0.2 – 3
+  invertY: boolean;
+  fov: number; // degrees
+  headBob: boolean;
+  gestureCasting: boolean; // use webcam gestures for spells
+  mirrorHands: boolean; // drive in-game fingers from tracked fingers
+  swapHandedness: boolean; // fix cameras that report mirrored frames
+  showTrackingPreview: boolean;
+  quality: QualityLevel;
+  reduceEffects: boolean;
+  masterVolume: number; // 0 – 1
+  debugOverlay: boolean; // developer setting
+  cameraDeviceId: string | null;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  mouseSensitivity: 1,
+  invertY: false,
+  fov: 78,
+  headBob: true,
+  gestureCasting: false,
+  mirrorHands: true,
+  swapHandedness: false,
+  showTrackingPreview: true,
+  quality: 'high',
+  reduceEffects: false,
+  masterVolume: 0.7,
+  debugOverlay: false,
+  cameraDeviceId: null,
+};
+
+interface SettingsState extends Settings {
+  loaded: boolean;
+  set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  reset: () => void;
+  load: () => Promise<void>;
+}
+
+const KEY = 'settings';
+
+function pickSettings(s: SettingsState): Settings {
+  const out = {} as Settings;
+  for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+    (out as unknown as Record<string, unknown>)[k] = s[k];
+  }
+  return out;
+}
+
+export const useSettings = create<SettingsState>((set, get) => ({
+  ...DEFAULT_SETTINGS,
+  loaded: false,
+  set: (key, value) => {
+    set({ [key]: value } as Partial<SettingsState>);
+    void dbSet(KEY, pickSettings(get()));
+  },
+  reset: () => {
+    set({ ...DEFAULT_SETTINGS });
+    void dbSet(KEY, DEFAULT_SETTINGS);
+  },
+  load: async () => {
+    const stored = await dbGet<Partial<Settings>>(KEY);
+    const merged = { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
+    // Gesture casting needs an explicit opt-in each session so we never
+    // trigger a camera prompt on load.
+    set({ ...merged, gestureCasting: false, loaded: true });
+  },
+}));
+
+/** Non-reactive accessor for hot loops (useFrame etc). */
+export const getSettings = () => useSettings.getState();
