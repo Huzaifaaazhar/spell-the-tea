@@ -22,6 +22,11 @@ import { playerState } from '../player/playerState';
 import { debugStats } from '../engine/debugStats';
 import { LandmarkCanvas } from './LandmarkCanvas';
 import { Kbd } from './primitives';
+import { touchText, useTouch } from '../input/touch';
+import { InputManager } from '../input/InputManager';
+import type { Action } from '../input/keybindings';
+
+const touchMode = () => useTouch.getState().active;
 
 function Crosshair() {
   const prompt = useGame((s) => s.prompt);
@@ -31,11 +36,12 @@ function Crosshair() {
 function Prompt() {
   const prompt = useGame((s) => s.prompt);
   const inspect = useGame((s) => s.inspect);
+  const touch = useTouch((s) => s.active);
   return (
     <AnimatePresence>
       {prompt && !inspect && (
         <motion.div className="prompt" data-testid="interact-prompt" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-          <Kbd>E</Kbd>
+          {touch ? <span className="tap-hint">Tap</span> : <Kbd>E</Kbd>}
           <span>
             {prompt.verb} <strong>{prompt.label}</strong>
           </span>
@@ -110,7 +116,8 @@ function SpellIndicator() {
   const recent = last && now - last.at < 1600 ? last : null;
   const previewHit = preview && lastRecognized && now - lastRecognized.at < 1600 ? lastRecognized : null;
   let name = 'Spells ready';
-  let meta = gestureCasting ? 'Make a spell gesture' : 'Keys 1–0, or turn on gestures';
+  const touch = useTouch((s) => s.active);
+  let meta = gestureCasting ? 'Make a spell gesture' : touch ? 'Tap a spell below, or turn on gestures' : 'Keys 1–0, or turn on gestures';
   let progress = 0;
   let color = '#d8b46a';
   let state: 'idle' | 'forming' | 'cast' = 'idle';
@@ -125,7 +132,7 @@ function SpellIndicator() {
     const info = SPELL_INFO[recent.type];
     name = recent.combo && recent.type === 'CAST_ENERGY_BLAST' ? 'Aegis Bolt' : info.name;
     const conf = recent.source === 'gesture' && lastRecognized ? Math.round(lastRecognized.confidence * 100) : null;
-    meta = recent.source === 'gesture' ? `Cast by gesture${conf !== null ? `, ${conf}% sure` : ''}` : recent.source === 'mouse' ? 'Cast with the mouse' : 'Cast with the keyboard';
+    meta = recent.source === 'gesture' ? `Cast by gesture${conf !== null ? `, ${conf}% sure` : ''}` : touch ? 'Cast by touch' : recent.source === 'mouse' ? 'Cast with the mouse' : 'Cast with the keyboard';
     progress = 1;
     color = info.color;
     state = 'cast';
@@ -191,7 +198,23 @@ function SpellBar() {
       {SPELL_COMMANDS.map((type, i) => {
         const lvl = masteryLevel(xp[type] ?? 0);
         return (
-          <div key={type} className={`cooldown${free || unlocked.includes(type) ? '' : ' locked'}`} ref={(el) => void (refs.current[i] = el)} title={`${SPELL_INFO[type].name} (${SPELL_INFO[type].key}) — mastery ${lvl}`}>
+          <div
+            key={type}
+            className={`cooldown${free || unlocked.includes(type) ? '' : ' locked'}`}
+            ref={(el) => void (refs.current[i] = el)}
+            title={`${SPELL_INFO[type].name} (${SPELL_INFO[type].key}) — mastery ${lvl}`}
+            data-testid={`spell-slot-${i + 1}`}
+            // Touch: tap casts, holding sustains (shield, telekinesis, mandala).
+            onPointerDown={(e) => {
+              if (e.pointerType !== 'touch') return;
+              e.preventDefault();
+              lastActivity.current = performance.now();
+              InputManager.pressVirtual(`spell${i + 1}` as Action);
+            }}
+            onPointerUp={(e) => e.pointerType === 'touch' && InputManager.releaseVirtual(`spell${i + 1}` as Action)}
+            onPointerCancel={() => InputManager.releaseVirtual(`spell${i + 1}` as Action)}
+            onPointerLeave={(e) => e.pointerType === 'touch' && InputManager.releaseVirtual(`spell${i + 1}` as Action)}
+          >
             <span>{SPELL_INFO[type].key}</span>
             <i className="pips" style={{ ['--lvl' as string]: lvl }} />
           </div>
@@ -336,9 +359,7 @@ function InspectPanel() {
           {inspect.kicker && <p className="kicker">{inspect.kicker}</p>}
           <h3>{inspect.title}</h3>
           <p>{inspect.body}</p>
-          <div className="close-hint">
-            <Kbd>E</Kbd> close
-          </div>
+          <div className="close-hint">{touchMode() ? 'Tap to close' : <><Kbd>E</Kbd> close</>}</div>
         </motion.aside>
       )}
     </AnimatePresence>
@@ -381,9 +402,19 @@ function ObjectiveTracker() {
     const t = window.setTimeout(() => setFresh(false), 9000);
     return () => window.clearTimeout(t);
   }, [sig]);
+  const touch = useTouch((s) => s.active);
   if (!def || !st || !objs.length) return null;
   return (
-    <div className={`objectives${fresh ? ' fresh' : ''}`} data-testid="objectives">
+    <div
+      className={`objectives${fresh ? ' fresh' : ''}`}
+      data-testid="objectives"
+      // Touch: tapping the objectives opens the journal (no separate button).
+      onPointerDown={(e) => {
+        if (e.pointerType !== 'touch') return;
+        e.preventDefault();
+        useGame.getState().openCodex('journal');
+      }}
+    >
       <p className="objectives-title">{def.title}</p>
       <ul>
         {objs.map((o) => {
@@ -396,10 +427,14 @@ function ObjectiveTracker() {
           );
         })}
       </ul>
-      {fresh && objs[0].hint && <p className="objectives-hint">{objs[0].hint}</p>}
-      <p className="objectives-keys">
-        <Kbd>J</Kbd> journal <Kbd>M</Kbd> map
-      </p>
+      {fresh && objs[0].hint && <p className="objectives-hint">{touch ? touchText(objs[0].hint) : objs[0].hint}</p>}
+      {touch ? (
+        <p className="objectives-keys">Tap here for the journal and map</p>
+      ) : (
+        <p className="objectives-keys">
+          <Kbd>J</Kbd> journal <Kbd>M</Kbd> map
+        </p>
+      )}
     </div>
   );
 }

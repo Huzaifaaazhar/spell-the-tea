@@ -54,7 +54,10 @@ export function FirstPersonCamera() {
     camera.quaternion.setFromEuler(euler);
 
     // Gentle FOV widening when sprinting.
-    const targetFov = s.fov + (playerState.sprinting ? 5 : 0) + screenFx.fovKick;
+    // Portrait screens (phones held upright) get a taller view so the sides aren't cut to a keyhole.
+    const aspect = camera.aspect || 1.6;
+    const portraitBoost = aspect < 1 ? Math.min(22, (1 / aspect - 1) * 18) : 0;
+    const targetFov = s.fov + portraitBoost + (playerState.sprinting ? 5 : 0) + screenFx.fovKick;
     fov.current += (targetFov - fov.current) * (1 - Math.exp(-dt * 6));
     if (Math.abs(camera.fov - fov.current) > 0.01) {
       camera.fov = fov.current;

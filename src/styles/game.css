@@ -35,7 +35,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; width: 100%; overflow: hidden; }
+html, body, #root { margin: 0; height: 100%; width: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
   background: var(--ink-deep);
   color: var(--vellum);
@@ -662,3 +662,68 @@ li.current .obj-box { border-color: var(--amber); box-shadow: 0 0 8px rgba(255, 
 
 /* The spell-ready chip sits above the spell bar when the window is too narrow for both. */
 @media (max-width: 1240px) { .spell-indicator { bottom: 80px; } }
+
+/* ------------------------------------------------------------------ touch screens
+   Nothing extra is drawn for touch: the screen is the controller. These rules only
+   make the existing HUD tappable and fit it to phone screens. */
+.app.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.app.touch canvas { touch-action: none; }
+.touch-layer { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.app.touch .cooldown, .app.touch .objectives { pointer-events: auto; touch-action: none; }
+.tap-hint { font: 600 0.7rem var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; padding: 0.12rem 0.5rem; border-radius: 999px; border: 1px solid rgba(216, 180, 106, 0.45); color: var(--amber-soft); }
+/* The idle "spells ready" chip repeats what the spell row shows; on touch it only appears while casting. */
+.app.touch .spell-indicator.idle { display: none; }
+
+/* Phone held sideways (short screen). */
+@media (pointer: coarse) and (max-height: 520px) {
+  .objectives { left: max(12px, env(safe-area-inset-left)); top: 8px; max-width: 40vw; padding: 0.4rem 0.6rem; font-size: calc(0.78rem * var(--text-scale)); }
+  .objectives-title { font-size: calc(0.86rem * var(--text-scale)); }
+  .objectives-hint { font-size: calc(0.72rem * var(--text-scale)); margin-top: 0.3rem; }
+  .objectives-keys { font-size: 0.66rem; margin-top: 0.25rem; }
+  .room-banner { top: 5vh; }
+  .room-banner h3 { font-size: var(--step-2); }
+  .room-banner p { font-size: 0.82rem; }
+  .spell-indicator { right: max(12px, env(safe-area-inset-right)); bottom: 66px; min-width: 0; grid-template-columns: 40px auto; gap: 0.5rem; padding: 0.25rem 0.7rem 0.25rem 0.25rem; }
+  .spell-indicator svg { width: 40px; height: 40px; }
+  .spell-indicator .name { font-size: var(--step-0); }
+  .cooldowns { bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+  .cooldowns .cooldown { width: 42px; height: 42px; }
+  .health { left: max(12px, env(safe-area-inset-left)); }
+  .toasts { top: auto; bottom: 62px; }
+  /* Below the objectives, compact, so the top of the screen isn't stacked three deep. */
+  .story-banner { top: 31vh; width: min(460px, 56vw); padding: 0.6rem 0.8rem; gap: 0.6rem; }
+  .banner-title { font-size: calc(1.15rem * var(--text-scale)); }
+  .banner-body { font-size: 0.82rem; }
+  .dialogue { bottom: 3vh; padding: 0.7rem 1rem 0.6rem; width: min(720px, calc(100vw - 120px)); }
+  .dialogue-text { font-size: calc(0.95rem * var(--text-scale)); min-height: 2.6em; line-height: 1.45; }
+  .cine-title { font-size: clamp(1.6rem, 8vh, 3rem); }
+  .cine-line { bottom: calc(11vh + 1vh); font-size: calc(0.95rem * var(--text-scale)); }
+  .inspect { top: 8px; bottom: auto; max-height: calc(100vh - 80px); overflow: auto; }
+  .boss-bar { top: 8px; }
+  /* Title on the left, menu on the right, so everything fits without scrolling. */
+  .title-screen { padding: 4vh max(24px, env(safe-area-inset-left)); }
+  .title-block { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 2.5rem; align-items: start; }
+  .title-kicker { grid-column: 1; }
+  .title-name { grid-column: 1; font-size: clamp(2rem, 11vh, 3.2rem); }
+  .menu-list { grid-column: 2; grid-row: 1 / span 2; margin: 0; align-self: center; }
+  .menu-item { font-size: var(--step-0); padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  .title-footnote { display: none; }
+  .title-mandala { opacity: 0.35; }
+  .app.touch .key-row kbd { white-space: nowrap; }
+}
+
+/* Phone held upright. */
+@media (pointer: coarse) and (max-width: 520px) {
+  .objectives { max-width: 68vw; font-size: calc(0.8rem * var(--text-scale)); }
+  .cooldowns { gap: 5px; }
+  .cooldowns .cooldown { width: 34px; height: 34px; }
+  .spell-indicator { bottom: 58px; }
+  .room-banner { top: 20vh; width: 90vw; }
+  .room-banner h3 { font-size: var(--step-2); }
+  .toasts { top: auto; bottom: 58px; }
+  .story-banner { top: 22vh; }
+}
+
+/* Touch: no keyboard numbers on conversation choices. */
+.app.touch .dialogue-choices kbd { display: none; }
+.touch-how { color: var(--amber-soft); font-size: 0.86em; text-align: right; }

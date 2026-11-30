@@ -10,11 +10,11 @@ import { CLAW, FIST, OPEN, POINT, makeHand } from './syntheticHand';
 
 const FRAME_MS = 33;
 
-function run(rec: GestureRecognizer, start: number, durationMs: number, hands: (t: number, k: number) => TrackedHand[]) {
+function run(rec: GestureRecognizer, start: number, durationMs: number, hands: (t: number, k: number) => TrackedHand[], aspect?: number) {
   const events: GestureEvent[] = [];
   for (let t = start; t < start + durationMs; t += FRAME_MS) {
     const k = Math.min(1, (t - start) / Math.max(1, durationMs - FRAME_MS));
-    events.push(...rec.process({ timestamp: t, hands: hands(t, k), inferenceMs: 5 }));
+    events.push(...rec.process({ timestamp: t, hands: hands(t, k), inferenceMs: 5, aspect }));
   }
   return { events, end: start + durationMs };
 }
@@ -184,7 +184,7 @@ describe('spell gestures', () => {
     expect(completes([...ready.events, ...tear.events])).toEqual(['CAST_DIMENSION_RIFT']);
   });
 
-  it('two-hand spells are disabled in one-hand mode', () => {
+  it('one-hand mode ignores the two-hand rift motion', () => {
     const rec = new GestureRecognizer();
     rec.options.twoHanded = false;
     const ready = run(rec, 0, 200, () => [L({ palmToCamera: false, at: { x: 0.42, y: 0.65 } }), R({ palmToCamera: false, at: { x: 0.58, y: 0.65 } })]);
@@ -230,5 +230,106 @@ describe('circle analysis', () => {
     const line = Array.from({ length: 40 }, (_, i) => ({ x: i / 40, y: 0 }));
     expect(analyseCircle(circle).swept).toBeGreaterThan(Math.PI * 1.8);
     expect(analyseCircle(line).swept).toBeLessThan(Math.PI * 1.2);
+  });
+});
+
+describe('one-hand spell gestures (phone play)', () => {
+  const oneHand = () => {
+    const rec = new GestureRecognizer();
+    rec.options.twoHanded = false;
+    return rec;
+  };
+
+  it('Mystic Mandala: roll one open hand forwards, hold, then push to launch (no blast)', () => {
+    const rec = oneHand();
+    const turn = run(rec, 0, 700, (_t, k) => [R({ palmToCamera: false, roll: lerp(-0.2, 1.1, k) })]);
+    const hold = run(rec, turn.end, 600, () => [R({ palmToCamera: false, roll: 1.1 })]);
+    const push = run(rec, hold.end, 300, (_t, k) => [R({ palmToCamera: false, roll: 1.1, scale: lerp(2.2, 3.2, k) })]);
+    const stay = run(rec, push.end, 400, () => [R({ palmToCamera: false, roll: 1.1, scale: 3.2 })]);
+    const all = [...turn.events, ...hold.events, ...push.events, ...stay.events];
+    expect(completes(all)).toEqual(['CAST_MANDALA']);
+    expect(releases(all)).toEqual(['CAST_MANDALA']);
+    const rel = all.find((e) => e.type === 'release');
+    expect((rel?.payload as { thrust?: number } | undefined)?.thrust).toBe(1);
+  });
+
+  it('Time Manipulation still works in one-hand mode (backwards roll is not a mandala)', () => {
+    const rec = oneHand();
+    const { events } = run(rec, 0, 700, (_t, k) => [R({ palmToCamera: false, roll: lerp(0.2, -1.1, k) })]);
+    expect(completes(events)).toEqual(['CAST_TIME_REVERSAL']);
+  });
+
+  it('Mandala works with the left hand rolling the other way', () => {
+    const rec = oneHand();
+    const { events } = run(rec, 0, 700, (_t, k) => [L({ palmToCamera: false, roll: lerp(0.2, -1.1, k) })]);
+    expect(completes(events)).toEqual(['CAST_MANDALA']);
+  });
+
+  it('Astral Projection: point a finger up, hold still, then open the hand', () => {
+    const rec = oneHand();
+    const point = run(rec, 0, 1200, () => [R({ curl: POINT })]);
+    const open = run(rec, point.end, 300, () => [R({ curl: OPEN, palmToCamera: false })]);
+    const after = run(rec, open.end, 1200, () => [R({ curl: OPEN, palmToCamera: false })]);
+    expect(completes([...point.events, ...open.events, ...after.events])).toEqual(['CAST_ASTRAL_PROJECTION']);
+  });
+
+  it('a short point does not arm Astral Projection', () => {
+    const rec = oneHand();
+    const point = run(rec, 0, 400, () => [R({ curl: POINT })]);
+    const open = run(rec, point.end, 400, () => [R({ curl: OPEN, palmToCamera: false })]);
+    expect(completes([...point.events, ...open.events])).not.toContain('CAST_ASTRAL_PROJECTION');
+  });
+
+  it('drawing a portal circle after pausing is still a portal, not astral', () => {
+    const rec = oneHand();
+    const still = run(rec, 0, 1100, () => [R({ curl: POINT, at: { x: 0.6, y: 0.6 } })]);
+    const circle = run(rec, still.end, 1500, (_t, k) => {
+      const a = k * Math.PI * 2.1;
+      return [R({ curl: POINT, at: { x: 0.6 + Math.cos(a) * 0.12 - 0.12, y: 0.6 + Math.sin(a) * 0.12 } })];
+    });
+    const open = run(rec, circle.end, 400, () => [R({ curl: OPEN, palmToCamera: false })]);
+    const c = completes([...still.events, ...circle.events, ...open.events]);
+    expect(c).toContain('OPEN_PORTAL');
+    expect(c).not.toContain('CAST_ASTRAL_PROJECTION');
+  });
+
+  it('Dimension Rift: a quick downward chop with one open hand', () => {
+    const rec = oneHand();
+    const ready = run(rec, 0, 200, () => [R({ palmToCamera: false, at: { x: 0.62, y: 0.3 } })]);
+    const chop = run(rec, ready.end, 260, (_t, k) => [R({ palmToCamera: false, at: { x: 0.63, y: lerp(0.3, 0.62, k) } })]);
+    expect(completes([...ready.events, ...chop.events])).toEqual(['CAST_DIMENSION_RIFT']);
+  });
+
+  it('slowly lowering a hand is not a rift', () => {
+    const rec = oneHand();
+    const { events } = run(rec, 0, 1800, (_t, k) => [R({ palmToCamera: false, at: { x: 0.62, y: lerp(0.3, 0.7, k) } })]);
+    expect(completes(events)).not.toContain('CAST_DIMENSION_RIFT');
+  });
+
+  it('a sideways sweep is not a rift', () => {
+    const rec = oneHand();
+    const { events } = run(rec, 0, 300, (_t, k) => [R({ palmToCamera: false, at: { x: lerp(0.3, 0.7, k), y: 0.45 } })]);
+    expect(completes(events)).not.toContain('CAST_DIMENSION_RIFT');
+  });
+
+  it('a portrait phone camera (3:4) still recognises a rift chop and a portal circle', () => {
+    const rec = oneHand();
+    const ready = run(rec, 0, 200, () => [R({ palmToCamera: false, at: { x: 0.62, y: 0.3 } })], 0.75);
+    const chop = run(rec, ready.end, 260, (_t, k) => [R({ palmToCamera: false, at: { x: 0.63, y: lerp(0.3, 0.62, k) } })], 0.75);
+    expect(completes([...ready.events, ...chop.events])).toEqual(['CAST_DIMENSION_RIFT']);
+    const rec2 = oneHand();
+    // A circle in a portrait image is narrower in x (normalised units) for the same physical size.
+    const circle = run(rec2, 0, 1500, (_t, k) => {
+      const a = k * Math.PI * 2.1;
+      return [R({ curl: POINT, at: { x: 0.5 + (Math.cos(a) * 0.12) / 0.75, y: 0.55 + Math.sin(a) * 0.12 } })];
+    }, 0.75);
+    expect(completes(circle.events)).toEqual(['OPEN_PORTAL']);
+  });
+
+  it('hand features measure x in the same units as y for any camera shape', () => {
+    const wide = computeFeatures(makeHand({ at: { x: 0.5, y: 0.6 } }), 4 / 3);
+    const tall = computeFeatures(makeHand({ at: { x: 0.5, y: 0.6 } }), 0.75);
+    expect(tall.wrist.x).toBeCloseTo(0.5 * 0.75, 5);
+    expect(wide.wrist.x).toBeCloseTo(0.5 * (4 / 3), 5);
   });
 });

@@ -86,6 +86,48 @@ separate from saves made on `localhost`.
 | Gesture preview | T (recognise gestures without casting) |
 | Astral form | Space rises, C descends |
 
+### Phones and tablets (touch)
+
+The game switches to touch controls automatically on a touch screen. Nothing is
+drawn for them: the screen itself is the controller, so the view stays clean.
+Turn the phone sideways for the best view; on Android the game also goes
+fullscreen in landscape (swiping back out of fullscreen pauses).
+
+| Action | Touch |
+| --- | --- |
+| Move | Drag on the left side (an invisible stick wherever your thumb lands; a light push walks slowly) |
+| Sprint | Push the left thumb further forward |
+| Look | Drag on the right side |
+| Jump | Tap the left side |
+| Glide with the cloak / rise in astral form | Tap, then press and hold, on the left side |
+| Descend in astral form | Long-press the left side |
+| Interact / talk / take | Tap the right side when the prompt shows |
+| Energy Blast | Tap the right side (when nothing is highlighted) |
+| Eldritch Shield | Press and hold the right side |
+| Any spell | Tap its slot in the spell row; hold the slot for Shield, Telekinesis and Mandala |
+| Journal and map | Tap the objectives in the top left |
+| Pause | Two-finger tap |
+| Conversations | Tap to continue, hold to skip |
+| Skip a cinematic | Hold the screen |
+
+**Phone camera gestures.** Gesture casting works with the front camera (open
+*Gesture calibration* and turn the camera on). On a phone the game starts in
+one-hand mode, since the other hand usually holds the device, and every spell
+has a one-hand gesture:
+
+| Spell | One-hand gesture |
+| --- | --- |
+| Eldritch Shield | Hold one palm still toward the camera |
+| Crimson Bands | Yank a fist back toward yourself |
+| Mystic Mandala | Roll one open hand forwards (right hand clockwise, left anticlockwise); push it at the camera to launch |
+| Astral Projection | Point one finger up and hold it still, then open your hand |
+| Dimension Rift | Chop one open hand straight down, quickly |
+| Others | Same as two-hand mode (they already use one hand) |
+
+Prop the phone up and switch *Two-hand spells* on (Settings) to use both hands.
+Upright phone cameras are handled too (gestures measure motion in the camera's
+real proportions). First run on a phone also defaults to low graphics quality.
+
 ### Spells, gestures and keys
 
 | # | Spell | Gesture (two-hand mode) | One-hand mode | Keyboard |
@@ -416,7 +458,7 @@ The game autosaves every 30 seconds, at story milestones and when you pause.
   set routes. Enemies steer rather than path-find.
 - **Music and ambience** are generated live from simple rules: atmospheric,
   but not a composed score.
-- **Controls** need a keyboard and mouse (no touch or gamepad). Small
+- **Controls**: keyboard and mouse, or touch on phones and tablets (no gamepad). Small
   screens were checked for the menus, codex and HUD.
 - **One save slot** (plus its automatic backup).
 - **Performance** was measured only under software rendering in the test

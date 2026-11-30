@@ -75,7 +75,7 @@ export class GestureRecognizer {
 
     for (const hand of frame.hands) {
       present.add(hand.handedness);
-      const features = computeFeatures(hand);
+      const features = computeFeatures(hand, frame.aspect ?? 4 / 3);
       const tracker = this.trackers[hand.handedness];
       const scores = scorePoses(features, this.profile);
       tracker.update(scores, now, hand.live);
@@ -108,7 +108,7 @@ export class GestureRecognizer {
     }
     for (const side of ['Left', 'Right'] as Handedness[]) if (!present.has(side)) this.trackers[side].reset(now);
 
-    const ctx: GestureContext = { now, hands, profile: this.profile, frameInterval: frame.frameInterval ?? 33, twoHanded: this.options.twoHanded };
+    const ctx: GestureContext = { now, hands, profile: this.profile, frameInterval: frame.frameInterval ?? 33, twoHanded: this.options.twoHanded, aspect: frame.aspect ?? 4 / 3 };
 
     // 1) Evaluate every gesture.
     for (const m of this.machines) m.evaluate(ctx);

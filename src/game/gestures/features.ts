@@ -28,7 +28,7 @@ export interface HandFeatures {
   roll: number;
 }
 
-const ASPECT = 4 / 3;
+const DEFAULT_ASPECT = 4 / 3;
 
 function sub(a: Landmark, b: Landmark): Landmark {
   return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
@@ -70,7 +70,9 @@ function fingerJointAngles(w: Landmark[], finger: number): number[] {
   return angles;
 }
 
-export function computeFeatures(hand: TrackedHand): HandFeatures {
+/** `aspect` = image width / height, so x and y distances share one unit (image height). */
+export function computeFeatures(hand: TrackedHand, aspect = DEFAULT_ASPECT): HandFeatures {
+  const ASPECT = aspect;
   const w = hand.worldLandmarks;
   const im = hand.landmarks;
 

@@ -69,8 +69,8 @@ function rollSwing(hist: HandSample[], now: number, ms: number): number {
   return Math.abs(up) > Math.abs(down) ? up : down;
 }
 
-function palmDistance(a: HandState, b: HandState) {
-  return Math.hypot(a.features.palmCenter.x * (4 / 3) - b.features.palmCenter.x * (4 / 3), a.features.palmCenter.y - b.features.palmCenter.y);
+function palmDistance(a: HandState, b: HandState, aspect: number) {
+  return Math.hypot((a.features.palmCenter.x - b.features.palmCenter.x) * aspect, a.features.palmCenter.y - b.features.palmCenter.y);
 }
 
 function sizeRange(hist: HandSample[], now: number, ms: number) {
@@ -416,7 +416,44 @@ export const portalGesture: GestureDefinition<PortalMem> = {
 };
 
 // ---------------------------------------------------------------- 7. Mystic Mandala
-export const mandalaGesture: GestureDefinition<null> = {
+interface MandalaMem {
+  /** The hand holding a one-hand mandala. */
+  hand: Handedness | null;
+  /** The push that launches it has been seen (latched until the release goes through). */
+  launched: boolean;
+}
+/** One hand: roll an open hand forwards (the mirror of Time Manipulation); push it at the camera to launch. */
+function mandalaOneHand(ctx: GestureContext, mem: MandalaMem, sustaining: boolean): GestureEvaluation {
+  if (sustaining) {
+    const s = mem.hand ? ctx.hands[mem.hand] : undefined;
+    if (!s || !mem.hand) return NONE;
+    if (s.pose === 'FIST') return { active: false, confidence: 1, progress: 1, complete: false, hand: side(mem.hand), uses: [mem.hand], payload: { thrust: 0.3 } };
+    const r = sizeRange(s.history, ctx.now, 350);
+    if (s.features.palmSize / Math.max(1e-3, r.min) - 1 > 0.25) mem.launched = true;
+    const push = mem.launched;
+    return { active: !push, confidence: 1, progress: 1, complete: false, hand: side(mem.hand), uses: [mem.hand], payload: { thrust: push ? 1 : 0.3 } };
+  }
+  let best: GestureEvaluation = NONE;
+  const span = Math.max(900, ctx.frameInterval * 6);
+  for (const [h, s] of eachHand(ctx)) {
+    if (!OPENISH.includes(s.pose)) continue;
+    // "Forwards": right hand clockwise, left hand anticlockwise (mirror view).
+    const dir = h === 'Right' ? 1 : -1;
+    const fwd = rollSwing(s.history, ctx.now, span) * dir;
+    if (fwd < 0.25) continue;
+    const progress = clamp01(fwd / (ctx.profile.rotation * 1.15));
+    const ev = { active: true, confidence: s.poseConfidence, progress, complete: progress >= 1, hand: side(h), uses: [h] };
+    if (ev.complete) {
+      mem.hand = h;
+      mem.launched = false;
+      return ev;
+    }
+    if (!best.active || ev.progress > best.progress) best = ev;
+  }
+  return best;
+}
+
+export const mandalaGesture: GestureDefinition<MandalaMem> = {
   id: 'mandala',
   command: 'CAST_MANDALA',
   label: 'Mystic Mandala',
@@ -426,18 +463,18 @@ export const mandalaGesture: GestureDefinition<null> = {
   cooldownMs: 1200,
   priority: 4,
   releaseGraceMs: 200,
-  createMemory: () => null,
-  evaluate(ctx, _m, _a, sustaining) {
-    if (!ctx.twoHanded) return NONE;
+  createMemory: () => ({ hand: null, launched: false }),
+  evaluate(ctx, mem, _a, sustaining) {
+    if (!ctx.twoHanded) return mandalaOneHand(ctx, mem, sustaining);
     const l = ctx.hands.Left;
     const r = ctx.hands.Right;
     if (sustaining) {
       if (!l || !r) return NONE;
       // Throwing the hands apart launches the mandala (release with thrust).
-      const d = palmDistance(l, r);
+      const d = palmDistance(l, r, ctx.aspect);
       const wl = windowOf(l.history, ctx.now, 350);
       const wr = windowOf(r.history, ctx.now, 350);
-      const d0 = wl.length && wr.length ? Math.hypot((wl[0].cx - wr[0].cx) * (4 / 3), wl[0].cy - wr[0].cy) : d;
+      const d0 = wl.length && wr.length ? Math.hypot((wl[0].cx - wr[0].cx) * ctx.aspect, wl[0].cy - wr[0].cy) : d;
       const apart = d - d0 > 0.16;
       return { active: !apart, confidence: 1, progress: 1, complete: false, hand: 'both', uses: ['Left', 'Right'], payload: { thrust: apart ? 1 : 0.3 } };
     }
@@ -457,6 +494,45 @@ export const mandalaGesture: GestureDefinition<null> = {
 interface AstralMem {
   togetherSince: number | null;
   armedAt: number | null;
+  /** One-hand form: the pointing hand and where it was when armed. */
+  hand: Handedness | null;
+  armX: number;
+  armY: number;
+}
+/** One hand: point a finger up and hold it still, then open the hand. */
+function astralOneHand(ctx: GestureContext, mem: AstralMem): GestureEvaluation {
+  const HOLD = 900;
+  if (mem.armedAt !== null && mem.hand) {
+    const s = ctx.hands[mem.hand];
+    const reset = () => {
+      mem.armedAt = null;
+      mem.togetherSince = null;
+      mem.hand = null;
+      return NONE;
+    };
+    if (!s || ctx.now - mem.armedAt > 1400) return reset();
+    const f = s.features;
+    // Moving the pointing finger around (drawing a portal circle) cancels it.
+    if (s.pose === 'POINT' && Math.hypot(f.wrist.x - mem.armX, f.wrist.y - mem.armY) > 0.08) return reset();
+    if (s.pose === 'OPEN') return { active: true, confidence: Math.max(0.6, s.poseConfidence), progress: 1, complete: true, hand: side(mem.hand), uses: [mem.hand] };
+    return { active: true, confidence: 0.6, progress: 0.8, complete: false, hand: side(mem.hand), uses: [mem.hand] };
+  }
+  for (const [h, s] of eachHand(ctx)) {
+    if (s.pose !== 'POINT' || !isStill(s, ctx.now)) continue;
+    if (mem.hand !== h) mem.togetherSince = null;
+    mem.hand = h;
+    mem.togetherSince ??= ctx.now;
+    const held = ctx.now - mem.togetherSince;
+    if (held >= HOLD) {
+      mem.armedAt = ctx.now;
+      mem.armX = s.features.wrist.x;
+      mem.armY = s.features.wrist.y;
+    }
+    return { active: true, confidence: Math.max(0.5, s.poseConfidence), progress: 0.75 * clamp01(held / HOLD), complete: false, hand: side(h), uses: [h] };
+  }
+  mem.togetherSince = null;
+  mem.hand = null;
+  return NONE;
 }
 const TOGETHER = 0.17;
 export const astralGesture: GestureDefinition<AstralMem> = {
@@ -468,16 +544,16 @@ export const astralGesture: GestureDefinition<AstralMem> = {
   sustained: false,
   cooldownMs: 1500,
   priority: 5,
-  createMemory: () => ({ togetherSince: null, armedAt: null }),
+  createMemory: () => ({ togetherSince: null, armedAt: null, hand: null, armX: 0, armY: 0 }),
   evaluate(ctx, mem) {
-    if (!ctx.twoHanded) return NONE;
+    if (!ctx.twoHanded) return astralOneHand(ctx, mem);
     const l = ctx.hands.Left;
     const r = ctx.hands.Right;
     if (!l || !r) {
       mem.togetherSince = null;
       return NONE;
     }
-    const d = palmDistance(l, r);
+    const d = palmDistance(l, r, ctx.aspect);
     const hold = 800;
     if (d < TOGETHER) {
       mem.togetherSince ??= ctx.now;
@@ -498,6 +574,25 @@ export const astralGesture: GestureDefinition<AstralMem> = {
 };
 
 // ---------------------------------------------------------------- 9. Dimension Rift
+/** One hand: a fast downward chop with an open hand (palm not toward the camera). */
+function riftOneHand(ctx: GestureContext): GestureEvaluation {
+  let best: GestureEvaluation = NONE;
+  for (const [h, s] of eachHand(ctx)) {
+    if (!OPENISH.includes(s.pose) || s.features.palmFacing > 0.5) continue;
+    const w = windowOf(s.history, ctx.now, Math.max(350, ctx.frameInterval * 4));
+    if (w.length < 3) continue;
+    let top = w[0];
+    for (const smp of w) if (smp.wy < top.wy) top = smp;
+    const drop = s.features.wrist.y - top.wy;
+    const sideways = Math.abs(s.features.wrist.x - top.wx);
+    if (top.wy > 0.6 || drop < 0.05 || sideways > drop * 0.7) continue;
+    const progress = clamp01(drop / 0.2);
+    const ev = { active: true, confidence: s.poseConfidence, progress, complete: progress >= 1, hand: side(h), uses: [h] };
+    if (better(ev, best)) best = ev;
+  }
+  return best;
+}
+
 export const riftGesture: GestureDefinition<null> = {
   id: 'rift',
   command: 'CAST_DIMENSION_RIFT',
@@ -509,7 +604,7 @@ export const riftGesture: GestureDefinition<null> = {
   priority: 4,
   createMemory: () => null,
   evaluate(ctx) {
-    if (!ctx.twoHanded) return NONE;
+    if (!ctx.twoHanded) return riftOneHand(ctx);
     const l = ctx.hands.Left;
     const r = ctx.hands.Right;
     if (!l || !r || !OPENISH.includes(l.pose) || !OPENISH.includes(r.pose)) return NONE;
@@ -519,8 +614,8 @@ export const riftGesture: GestureDefinition<null> = {
     const n = Math.min(wl.length, wr.length);
     if (n < 2) return NONE;
     let dMin = Infinity;
-    for (let i = 0; i < n; i++) dMin = Math.min(dMin, Math.hypot((wl[wl.length - n + i].cx - wr[wr.length - n + i].cx) * (4 / 3), wl[wl.length - n + i].cy - wr[wr.length - n + i].cy));
-    const d = palmDistance(l, r);
+    for (let i = 0; i < n; i++) dMin = Math.min(dMin, Math.hypot((wl[wl.length - n + i].cx - wr[wr.length - n + i].cx) * ctx.aspect, wl[wl.length - n + i].cy - wr[wr.length - n + i].cy));
+    const d = palmDistance(l, r, ctx.aspect);
     if (dMin < TOGETHER) return NONE; // started pressed together: that is astral projection
     const growth = d - dMin;
     const progress = clamp01(growth / 0.24);

@@ -450,7 +450,9 @@ class HandTrackingServiceImpl {
 
     this.frameInterval = this.lastResultAt ? this.frameInterval * 0.8 + (now - this.lastResultAt) * 0.2 : 33;
     this.lastResultAt = now;
-    this.latest = { timestamp: now, hands, inferenceMs, frameInterval: this.frameInterval };
+    const v = WebcamManager.video;
+    const aspect = v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 4 / 3;
+    this.latest = { timestamp: now, hands, inferenceMs, frameInterval: this.frameInterval, aspect };
     for (const fn of this.listeners) fn(this.latest);
     this.updateStats(now, inferenceMs, hands);
   }

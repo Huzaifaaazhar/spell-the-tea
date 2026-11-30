@@ -1,4 +1,5 @@
 import { KEY_BINDINGS, type Action } from './keybindings';
+import { recentTouch } from './touch';
 
 type ActionListener = (action: Action) => void;
 type MouseButtonListener = (button: number, down: boolean) => void;
@@ -24,6 +25,11 @@ class InputManagerImpl {
   enabled = false;
   pointerLockSupported = typeof document !== 'undefined' && 'pointerLockElement' in document;
   private lastLockRequest = 0;
+  /** Actions held by touch controls (same semantics as held keys). */
+  private virtual = new Set<Action>();
+  private tapTimers = new Map<Action, number>();
+  /** Analogue movement from the touch stick: x right, y forward, length 0..1. */
+  readonly moveAxis = { x: 0, y: 0 };
 
   constructor() {
     for (const [action, codes] of Object.entries(KEY_BINDINGS) as [Action, string[]][]) {
@@ -62,8 +68,48 @@ class InputManagerImpl {
 
   isDown(action: Action): boolean {
     if (!this.enabled && action !== 'pause') return false;
+    if (this.virtual.has(action)) return true;
     for (const code of KEY_BINDINGS[action]) if (this.keys.has(code)) return true;
     return false;
+  }
+
+  /** Touch controls: press an action as if its key went down. */
+  pressVirtual(action: Action) {
+    // A press during a tap's short hold takes the action over (no release from the tap).
+    const pending = this.tapTimers.get(action);
+    if (pending !== undefined) {
+      window.clearTimeout(pending);
+      this.tapTimers.delete(action);
+      if (this.virtual.has(action)) return;
+    }
+    if (this.virtual.has(action)) return;
+    this.virtual.add(action);
+    this.emit(action);
+  }
+
+  /** Touch controls: release a held action (ends sustained spells). */
+  releaseVirtual(action: Action) {
+    if (!this.virtual.delete(action)) return;
+    for (const fn of this.releaseListeners) fn(action);
+  }
+
+  /** Press and release, for taps. */
+  tapVirtual(action: Action, holdMs = 90) {
+    this.pressVirtual(action);
+    this.tapTimers.set(
+      action,
+      window.setTimeout(() => {
+        this.tapTimers.delete(action);
+        this.releaseVirtual(action);
+      }, holdMs),
+    );
+  }
+
+  /** Touch look: adds to the look delta (in mouse-pixel units). */
+  addLook(dx: number, dy: number) {
+    if (!this.enabled) return;
+    this.lookDX += dx;
+    this.lookDY += dy;
   }
 
   /** Returns and clears the accumulated look delta in pixels. */
@@ -130,6 +176,9 @@ class InputManagerImpl {
 
   /** Clear held keys (e.g. when a menu opens) so the player stops moving. */
   reset() {
+    for (const a of [...this.virtual]) this.releaseVirtual(a);
+    this.moveAxis.x = 0;
+    this.moveAxis.y = 0;
     this.keys.clear();
     this.lookDX = 0;
     this.lookDY = 0;
@@ -178,7 +227,7 @@ class InputManagerImpl {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (!this.enabled) return;
+    if (!this.enabled || recentTouch()) return;
     if (e.target !== this.target && !this.pointerLocked) return;
     if (this.dragLook) this.dragging = true;
     if (this.pointerLocked || this.dragLook) for (const fn of this.mouseListeners) fn(e.button, true);
@@ -186,7 +235,7 @@ class InputManagerImpl {
 
   private onMouseUp = (e: MouseEvent) => {
     this.dragging = false;
-    if (!this.enabled) return;
+    if (!this.enabled || recentTouch()) return;
     for (const fn of this.mouseListeners) fn(e.button, false);
   };
 

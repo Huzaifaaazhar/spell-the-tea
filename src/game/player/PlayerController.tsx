@@ -113,10 +113,14 @@ export function PlayerController() {
       if (InputManager.isDown('back')) wish.sub(fwd);
       if (InputManager.isDown('right')) wish.add(right);
       if (InputManager.isDown('left')) wish.sub(right);
+      // Touch stick: analogue, so a light push walks slowly.
+      const ax = InputManager.moveAxis;
+      if (ax.x || ax.y) wish.addScaledVector(fwd, ax.y).addScaledVector(right, ax.x);
     }
-    const hasInput = wish.lengthSq() > 0;
-    if (hasInput) wish.normalize();
-    const sprinting = active && hasInput && InputManager.isDown('sprint') && InputManager.isDown('forward') && !astral;
+    const hasInput = wish.lengthSq() > 1e-4;
+    if (wish.lengthSq() > 1) wish.normalize();
+    const forwardHeld = InputManager.isDown('forward') || InputManager.moveAxis.y > 0.5;
+    const sprinting = active && hasInput && InputManager.isDown('sprint') && forwardHeld && !astral;
     const targetSpeed = (astral ? 3.6 : sprinting ? C.sprintSpeed : C.walkSpeed) * s.moveSpeed;
     const grounded = t.wasGrounded || astral;
     const accel = grounded ? (hasInput ? C.groundAccel : C.groundDecel) : playerState.gliding ? C.airAccel * 2.2 : C.airAccel;

@@ -38,6 +38,8 @@ export interface GestureContext {
   frameInterval: number;
   /** False in one-hand mode: two-hand spells use one-hand alternatives or are disabled. */
   twoHanded: boolean;
+  /** Camera image width / height. Image x coordinates are multiplied by this to match y units. */
+  aspect: number;
 }
 
 export interface GestureEvaluation {

@@ -16,7 +16,6 @@ import { PortalStore } from '../regions/portals';
 import { GestureEngine } from '../gestures/GestureEngine';
 import { HandTrackingService } from '../tracking/HandTrackingService';
 import { useProgress } from '../state/progressStore';
-import { useSettings } from '../state/settingsStore';
 import { useRegion } from '../regions/regions';
 import { useCombat } from '../combat/combatStore';
 import { AudioManager } from '../audio/AudioManager';
@@ -262,8 +261,8 @@ export function TrainingSystem() {
         break;
       }
       case 'gesture-forms': {
-        const two = useSettings.getState().twoHandedSpells;
-        const pool = SPELL_COMMANDS.filter((s) => two || !['CAST_MANDALA', 'CAST_ASTRAL_PROJECTION', 'CAST_DIMENSION_RIFT'].includes(s));
+        // Every spell has a one-hand form now, so the pool is the same in both modes.
+        const pool = SPELL_COMMANDS;
         l.prompts = [...pool].sort(() => Math.random() - 0.5).slice(0, 5);
         l.needed = 5;
         l.promptAt = 0;

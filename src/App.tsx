@@ -38,6 +38,8 @@ import { useCinematic } from './game/cinematics/cinematicStore';
 import { chapterIntro } from './game/cinematics/library';
 import { useDialogue } from './game/dialogue/dialogueStore';
 import { useBanners } from './game/ui/storyBanners';
+import { TouchControls } from './game/ui/TouchControls';
+import { installTouchDetection, isTouchMode, useTouch } from './game/input/touch';
 
 function snapshot(): Omit<SaveGame, 'version' | 'savedAt'> {
   const g = getGame();
@@ -66,6 +68,8 @@ async function persist() {
   await saveGame(snapshot());
   g.setHasSave(true);
 }
+
+let portraitHinted = false;
 
 function ClickToPlay({ onClick }: { onClick: () => void }) {
   return (
@@ -106,6 +110,7 @@ export default function App() {
   const story = useGame((s) => s.story);
   const quality = useSettings((s) => s.quality);
   const textScale = useSettings((s) => s.textScale);
+  const touch = useTouch((s) => s.active);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastUnlock = useRef(0);
 
@@ -113,6 +118,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     SpellSystem.start();
+    installTouchDetection();
     installCampaignEffects();
     saveHooks.persist = persist;
     const stopKeys = startKeyboardSpellInput();
@@ -139,6 +145,22 @@ export default function App() {
 
   const lock = useCallback(() => {
     AudioManager.unlock();
+    if (isTouchMode()) {
+      // Phones: no pointer lock. Go fullscreen in landscape where the browser allows it.
+      getGame().setPointerLocked(true);
+      if (window.innerHeight > window.innerWidth && !portraitHinted) {
+        portraitHinted = true;
+        window.setTimeout(() => window.innerHeight > window.innerWidth && getGame().toast('Turn your phone sideways for a wider view.'), 1500);
+      }
+      const root = document.documentElement;
+      if (!document.fullscreenElement && root.requestFullscreen && !new URLSearchParams(location.search).has('nofullscreen')) {
+        root
+          .requestFullscreen({ navigationUI: 'hide' })
+          .then(() => (window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape'))
+          .catch(() => {});
+      }
+      return;
+    }
     void InputManager.requestPointerLock().then(() => {
       // When pointer lock is refused, InputManager falls back to drag-to-look.
       if (InputManager.usingDragLook) getGame().setPointerLocked(true);
@@ -238,6 +260,12 @@ export default function App() {
       // Lock refused (e.g. re-lock too soon): fall back to drag-look silently.
       getGame().setPointerLocked(false);
     };
+    // Leaving fullscreen on a phone (back gesture) pauses, like releasing the mouse.
+    const onFullscreen = () => {
+      const g = getGame();
+      if (!document.fullscreenElement && isTouchMode() && g.screen === 'playing' && g.overlay === null && g.story === null) pause();
+    };
+    document.addEventListener('fullscreenchange', onFullscreen);
     document.addEventListener('pointerlockchange', onChange);
     document.addEventListener('pointerlockerror', onError);
     const offPress = InputManager.onPress((a) => {
@@ -268,6 +296,7 @@ export default function App() {
       } else if (g.screen === 'paused') resume();
     });
     return () => {
+      document.removeEventListener('fullscreenchange', onFullscreen);
       document.removeEventListener('pointerlockchange', onChange);
       document.removeEventListener('pointerlockerror', onError);
       offPress();
@@ -307,13 +336,14 @@ export default function App() {
     InputManager.attach(c);
   }, []);
 
-  const needsClick = screen === 'playing' && overlay === null && !pointerLocked && story === null;
+  const needsClick = screen === 'playing' && overlay === null && !pointerLocked && story === null && !touch;
 
   return (
-    <div className="app" style={{ ['--text-scale' as string]: textScale }}>
+    <div className={`app${touch ? ' touch' : ''}`} style={{ ['--text-scale' as string]: textScale }}>
       <GameCanvas onCreated={onCanvas} />
       <div className="layer">
         <ScreenOverlay enabled={quality === 'low' && (screen === 'playing' || screen === 'paused')} />
+        {touch && screen === 'playing' && overlay === null && story === null && <TouchControls onPause={pause} />}
         {screen === 'playing' && story === null && <HUD />}
         {screen === 'playing' && <StoryBanners />}
         {screen === 'playing' && <DialoguePanel />}

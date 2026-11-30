@@ -1,3 +1,4 @@
+import { SPELL_INFO } from '../spells/commands';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTracking } from '../state/trackingStore';
 import { useGestureStatus } from '../state/gestureStore';
@@ -324,15 +325,15 @@ export function CalibrationScreen({ onClose }: { onClose: () => void }) {
                 const g = progressMap[d.id];
                 const isLeading = !!g && (g.phase === 'tracking' || g.phase === 'sustaining') && g.progress > 0.05;
                 const th = thresholdFor(GestureEngine.profile, d.id);
-                const unavailable = d.hands === 2 && !twoHanded && !['shield', 'bands'].includes(d.id);
+                const oneHand = d.hands === 2 && !twoHanded ? SPELL_INFO[d.command].oneHandGesture : undefined;
                 return (
                   <div key={d.id} className={`test-item${isLeading ? ' leading' : ''}${flash === d.id ? ' flash' : ''}`} data-testid={`test-${d.id}`}>
                     <h4>
                       {d.label}
-                      {d.hands === 2 ? ' (both hands)' : ''}
+                      {d.hands === 2 && twoHanded ? ' (both hands)' : ''}
                     </h4>
                     <span className="score">{r ? `${r.count}× recognised, best ${Math.round(r.best * 100)}%` : 'Not yet'}</span>
-                    <p>{unavailable ? 'Needs two hands: switch on two-hand spells to practise it.' : `${d.instruction}.`}</p>
+                    <p>{oneHand ?? d.instruction}.</p>
                     <div className="bar">
                       <i style={{ width: `${Math.round((isLeading ? g!.progress : 0) * 100)}%` }} />
                     </div>

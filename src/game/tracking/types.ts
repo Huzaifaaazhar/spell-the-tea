@@ -31,6 +31,8 @@ export interface HandFrame {
   inferenceMs: number;
   /** Smoothed time between processed frames (ms); gestures stretch their timing windows when tracking is slow. */
   frameInterval?: number;
+  /** Camera image width / height (4:3 webcams ≈ 1.33; a phone held upright ≈ 0.75). */
+  aspect?: number;
 }
 
 export const LANDMARK = {

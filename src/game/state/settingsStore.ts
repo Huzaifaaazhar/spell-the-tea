@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { dbGet, dbSet } from '../save/db';
+import { isTouchDevice } from '../input/touch';
 
 export type QualityLevel = 'low' | 'medium' | 'high';
 
@@ -99,7 +100,10 @@ export const useSettings = create<SettingsState>((set, get) => ({
   },
   load: async () => {
     const stored = await dbGet<Partial<Settings>>(KEY);
-    const merged = { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
+    // First run on a phone or tablet: lighter graphics, and one-hand spell gestures
+    // (the other hand is usually holding the device).
+    const phone = !stored && isTouchDevice() ? { quality: 'low' as const, twoHandedSpells: false } : {};
+    const merged = { ...DEFAULT_SETTINGS, ...phone, ...(stored ?? {}) };
     // Gesture casting needs an explicit opt-in each session so we never
     // trigger a camera prompt on load.
     set({ ...merged, gestureCasting: false, loaded: true });

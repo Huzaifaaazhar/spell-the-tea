@@ -62,7 +62,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           onChange={(v) => (v ? void enableGestureCasting() : disableTracking())}
         />
       </SettingRow>
-      <SettingRow label="Two-hand spells" help="Off: one-hand alternatives for Shield and Crimson Bands; Mandala, Astral Projection and Rift use their keys.">
+      <SettingRow label="Two-hand spells" help="Off: every spell uses a one-hand gesture, handy when you are holding a phone. See the grimoire for each one.">
         <Switch label="Two-hand spells" checked={s.twoHandedSpells} onChange={(v) => s.set('twoHandedSpells', v)} />
       </SettingRow>
       <SettingRow label="Gesture preview" help="Show which spell you are forming without casting it (T).">

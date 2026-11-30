@@ -6,6 +6,7 @@ import { RuneGlyph, TitleMandala } from './primitives';
 import { loadGame } from '../save/saveService';
 import { CHAPTERS } from '../campaign/missions';
 import { REGION_INFO } from '../regions/regions';
+import { useTouch } from '../input/touch';
 
 interface Props {
   onStart: () => void;
@@ -26,6 +27,7 @@ function Motes() {
 
 export function MainMenu({ onStart, onContinue }: Props) {
   const hasSave = useGame((s) => s.hasSave);
+  const touch = useTouch((s) => s.active);
   const setOverlay = useGame((s) => s.setOverlay);
   const [summary, setSummary] = useState<string | null>(null);
   useEffect(() => {
@@ -85,7 +87,9 @@ export function MainMenu({ onStart, onContinue }: Props) {
           ))}
         </motion.ul>
         <p className="title-footnote">
-          A first-person magical adventure in five chapters. Move with the keyboard and mouse; cast with webcam hand gestures or the number keys. The camera only switches on when you ask it to, and nothing it sees is stored.
+          {touch
+            ? 'A first-person magical adventure in five chapters. Drag on the left of the screen to move and on the right to look; cast by tapping your spells or with hand gestures to the front camera. The camera only switches on when you ask it to, and nothing it sees is stored.'
+            : 'A first-person magical adventure in five chapters. Move with the keyboard and mouse; cast with webcam hand gestures or the number keys. The camera only switches on when you ask it to, and nothing it sees is stored.'}
         </p>
       </div>
     </motion.div>

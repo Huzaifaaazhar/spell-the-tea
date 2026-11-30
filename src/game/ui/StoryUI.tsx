@@ -10,11 +10,13 @@ import { SPELL_INFO } from '../spells/commands';
 import { AudioManager } from '../audio/AudioManager';
 import { useGame } from '../state/gameStore';
 import { Kbd, RuneGlyph } from './primitives';
+import { recentTouch, useTouch } from '../input/touch';
 
 const CPS = 52; // typewriter characters per second
 
 /** Conversation panel: speaker, typewriter text, choices. Keyboard: E / Space / Enter continue, 1–3 choose, Esc skip. */
 export function DialoguePanel() {
+  const touch = useTouch((s) => s.active);
   const script = useDialogue((s) => s.script);
   const nodeId = useDialogue((s) => s.nodeId);
   const lineIdx = useDialogue((s) => s.line);
@@ -70,14 +72,34 @@ export function DialoguePanel() {
       } else if (e.code === 'Escape' || e.code === 'Backspace') st.skip();
     };
     const onClick = () => {
+      if (recentTouch()) return; // handled by the touch path below
       const st = useDialogue.getState();
       if (performance.now() - st.startedAt > 250) st.advance();
     };
+    // Touch: tap to continue, press and hold to skip the conversation.
+    let touchAt = 0;
+    const onTouchDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || (e.target as Element).closest?.('button')) return;
+      touchAt = performance.now();
+    };
+    const onTouchUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || !touchAt) return;
+      const held = performance.now() - touchAt;
+      touchAt = 0;
+      const st = useDialogue.getState();
+      if (performance.now() - st.startedAt < 250) return;
+      if (held >= 650) st.skip();
+      else st.advance();
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('mousedown', onClick);
+    window.addEventListener('pointerdown', onTouchDown);
+    window.addEventListener('pointerup', onTouchUp);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mousedown', onClick);
+      window.removeEventListener('pointerdown', onTouchDown);
+      window.removeEventListener('pointerup', onTouchUp);
     };
   }, [script]);
 
@@ -100,7 +122,7 @@ export function DialoguePanel() {
                 <li key={c.text}>
                   <button
                     data-testid={`dialogue-choice-${i}`}
-                    onMouseDown={(e) => {
+                    onPointerDown={(e) => {
                       e.stopPropagation();
                       AudioManager.ui('select');
                       useDialogue.getState().choose(i);
@@ -113,7 +135,15 @@ export function DialoguePanel() {
             </ol>
           ) : (
             <div className="dialogue-hint">
-              <Kbd>E</Kbd> {done ? (lastLine && !node?.next ? 'End' : 'Continue') : 'Skip text'} · <Kbd>Esc</Kbd> skip conversation
+              {touch ? (
+                <>
+                  Tap to {done ? (lastLine && !node?.next ? 'end' : 'continue') : 'skip text'} · hold to skip conversation
+                </>
+              ) : (
+                <>
+                  <Kbd>E</Kbd> {done ? (lastLine && !node?.next ? 'End' : 'Continue') : 'Skip text'} · <Kbd>Esc</Kbd> skip conversation
+                </>
+              )}
             </div>
           )}
         </motion.div>
@@ -135,6 +165,7 @@ function CardView({ card }: { card: Card }) {
 
 /** Letterbox, title cards, subtitles and the skip prompt for cinematics. */
 export function CinematicOverlay() {
+  const touch = useTouch((s) => s.active);
   const current = useCinematic((s) => s.current);
   const startedAt = useCinematic((s) => s.startedAt);
   const [t, setT] = useState(0);
@@ -156,8 +187,19 @@ export function CinematicOverlay() {
       if (e.code === 'Escape') useCinematic.getState().skip();
     };
     const up = (e: KeyboardEvent) => keys.delete(e.code);
+    // Touch: press and hold anywhere.
+    const tDown = (e: PointerEvent) => e.pointerType === 'touch' && keys.add(`touch-${e.pointerId}`);
+    const tUp = (e: PointerEvent) => keys.delete(`touch-${e.pointerId}`);
+    window.addEventListener('pointerdown', tDown);
+    window.addEventListener('pointerup', tUp);
+    window.addEventListener('pointercancel', tUp);
+    // Measured in real time so slow devices (late timers) skip after the same hold.
+    let last = performance.now();
     const tick = window.setInterval(() => {
-      hold.current = keys.size ? hold.current + 0.05 : Math.max(0, hold.current - 0.1);
+      const now = performance.now();
+      const dt = Math.min(0.25, (now - last) / 1000);
+      last = now;
+      hold.current = keys.size ? hold.current + dt : Math.max(0, hold.current - dt * 2);
       setHoldK(Math.min(1, hold.current / 0.6));
       if (hold.current >= 0.6) {
         hold.current = 0;
@@ -172,6 +214,9 @@ export function CinematicOverlay() {
       window.clearInterval(tick);
       window.removeEventListener('keydown', down, true);
       window.removeEventListener('keyup', up, true);
+      window.removeEventListener('pointerdown', tDown);
+      window.removeEventListener('pointerup', tUp);
+      window.removeEventListener('pointercancel', tUp);
     };
   }, [current, startedAt]);
 
@@ -197,7 +242,7 @@ export function CinematicOverlay() {
           </AnimatePresence>
           <div className="cine-skip">
             <span className="cine-skip-ring" style={{ ['--k' as string]: holdK }} />
-            Hold <Kbd>E</Kbd> to skip
+            {touch ? 'Hold the screen to skip' : <>Hold <Kbd>E</Kbd> to skip</>}
           </div>
         </motion.div>
       )}
