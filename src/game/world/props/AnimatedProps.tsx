@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { cloakState } from './cloakState';
+import { campaign } from '../../campaign/campaignStore';
+import { playerState } from '../../player/playerState';
 import type { PropDef } from '../../../data/sanctumLayout';
 import { getMaterial } from '../materials';
 import { glowTexture, mandalaTexture } from '../textures';
@@ -422,13 +425,30 @@ export function Cloak({ prop }: { prop: PropDef }) {
     return new THREE.LatheGeometry(pts, 28, Math.PI * 0.15, Math.PI * 1.7);
   }, []);
   useEffect(() => () => geo.dispose(), [geo]);
+  const tmp = useMemo(() => new THREE.Vector3(), []);
   useFrame((state, dt) => {
     lift.current = Math.max(0, lift.current - dt * 0.5);
     const t = state.clock.elapsedTime;
-    if (g.current) {
-      g.current.rotation.x = Math.sin(t * 0.8) * 0.03 + lift.current * 0.15;
-      g.current.rotation.z = Math.sin(t * 0.6) * 0.02;
+    const gg = g.current;
+    if (!gg) return;
+    // Worn by the player: the stand stays empty.
+    const worn = campaign.hasFlag('cloak') && !cloakState.flying;
+    gg.visible = !worn;
+    if (cloakState.flying && cloakState.launched) {
+      // Fly from the stand toward the player's eyes, spinning and billowing.
+      cloakState.flight = Math.min(1, cloakState.flight + dt * 0.55);
+      const k = cloakState.flight * cloakState.flight * (3 - 2 * cloakState.flight);
+      tmp.copy(playerState.eye).sub(new THREE.Vector3(...prop.pos));
+      gg.position.set(tmp.x * k, 1.95 + (tmp.y - 1.95) * k + Math.sin(k * Math.PI) * 0.8, tmp.z * k);
+      gg.rotation.set(Math.sin(t * 6) * 0.3 * (1 - k), k * Math.PI * 2, Math.sin(t * 4) * 0.2);
+      gg.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.25);
+      return;
     }
+    gg.position.set(0, 1.95, 0);
+    gg.scale.setScalar(1);
+    gg.rotation.x = Math.sin(t * 0.8) * 0.03 + lift.current * 0.15;
+    gg.rotation.y = 0;
+    gg.rotation.z = Math.sin(t * 0.6) * 0.02;
   });
   return (
     <group position={prop.pos}>

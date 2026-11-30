@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem, type SpellInstance } from '../SpellSystem';
 import { useSpell, palm } from './common';
 import { Ribbon } from '../../vfx/Ribbon';
@@ -42,7 +43,7 @@ export function TelekinesisSpell() {
 
   const findCandidate = () => {
     const region = useRegion.getState().current;
-    const c = worldObjects.bestInCone('telekinetic', playerState.eye, playerState.forward, RANGE, CONE, region);
+    const c = worldObjects.bestInCone('telekinetic', playerState.eye, playerState.forward, RANGE + masteryBonus('CAST_TELEKINESIS').rangeAdd, CONE, region);
     if (!c) return null;
     const p = c.getPosition(new THREE.Vector3());
     const d = p.clone().sub(playerState.eye);

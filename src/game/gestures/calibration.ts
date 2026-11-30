@@ -55,8 +55,12 @@ export const DEFAULT_THRESHOLDS: Record<string, number> = {
   time: 0.5,
 };
 
+/** Global gesture sensitivity from Settings (>1 more forgiving, <1 stricter). */
+export const gestureTuning = { sensitivity: 1 };
+
 export function thresholdFor(p: CalibrationProfile, id: string) {
-  return p.thresholds?.[id] ?? DEFAULT_THRESHOLDS[id] ?? 0.55;
+  const base = p.thresholds?.[id] ?? DEFAULT_THRESHOLDS[id] ?? 0.55;
+  return Math.min(0.95, Math.max(0.15, base / gestureTuning.sensitivity));
 }
 
 export interface PoseSampleSet {

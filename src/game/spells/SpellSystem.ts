@@ -2,6 +2,7 @@ import { commandBus } from './commandBus';
 import { SPELL_INFO, type SpellCommand, type SpellCommandPayload, type SpellCommandType } from './commands';
 import { isGameplayActive } from '../state/gameStore';
 import { masteryLevel, useProgress } from '../state/progressStore';
+import { masteryBonus } from '../progression/mastery';
 
 export type SpellPhase = 'charging' | 'active' | 'ended';
 
@@ -177,14 +178,15 @@ class SpellSystemImpl {
         // A sustained spell released during its charge still shows briefly.
         if (info.sustained && !s.held) this.emit({ kind: 'release', spell: s });
       }
-      if (s.phase === 'active' && now - s.activeAt >= info.durationMs) {
+      const dur = info.durationMs * masteryBonus(s.type).durationScale;
+      if (s.phase === 'active' && now - s.activeAt >= dur) {
         if (s.held) {
           s.held = false;
           s.releasedAt = now;
           this.emit({ kind: 'release', spell: s });
         }
         // Implementations may end earlier; this is the safety net.
-        if (now - s.activeAt >= info.durationMs + 1500) this.end(s.id, 'expired');
+        if (now - s.activeAt >= dur + 1500) this.end(s.id, 'expired');
         else if (info.sustained) this.end(s.id, 'expired');
       }
     }

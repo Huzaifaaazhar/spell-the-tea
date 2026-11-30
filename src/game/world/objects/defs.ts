@@ -1,6 +1,6 @@
 import type { ObjectKind } from './registry';
 
-export type ObjectShape = 'stone' | 'boulder' | 'crate' | 'chair' | 'crystal' | 'plank' | 'prism' | 'urn' | 'wall' | 'orb';
+export type ObjectShape = 'stone' | 'boulder' | 'crate' | 'chair' | 'crystal' | 'plank' | 'prism' | 'urn' | 'wall' | 'orb' | 'book' | 'shard' | 'debris' | 'car';
 
 /** Data definition for an interactive physics object. */
 export interface DynamicObjectDef {
@@ -45,6 +45,14 @@ export function shapeExtents(def: DynamicObjectDef): { kind: 'box'; half: [numbe
       return { kind: 'box', half: [0.25, 0.4, 0.25] };
     case 'wall':
       return { kind: 'box', half: [2, 1.6, 0.3] };
+    case 'book':
+      return { kind: 'box', half: [0.22, 0.06, 0.3] };
+    case 'shard':
+      return { kind: 'box', half: [0.22, 0.4, 0.22] };
+    case 'debris':
+      return { kind: 'box', half: [1.3, 0.55, 0.9] };
+    case 'car':
+      return { kind: 'box', half: [0.95, 0.7, 2.1] };
   }
 }
 

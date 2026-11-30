@@ -176,7 +176,7 @@ test('Sling Ring Portal: validates placement, opens a live portal, carries the p
   await waitFor(page, () => window.__mystic.PortalStore.all().length === 2 && window.__mystic.PortalStore.all().every((p) => p.open > 0.9), null, 20000);
   await page.screenshot({ path: join(OUT, 'spell-portal.png') });
   await page.keyboard.down('KeyW');
-  await waitFor(page, () => window.__mystic.region.getState().current === 'proving', null, 30000);
+  await waitFor(page, () => window.__mystic.region.getState().current === 'mystic', null, 30000);
   await page.keyboard.up('KeyW');
   await page.waitForTimeout(1500);
   // Throw a stone back through the exit portal: it arrives in the Sanctum.
@@ -285,7 +285,7 @@ test('Combat: enemies hurt the player; death returns you to the spawn at full he
 
 test('Proving Grounds: beam puzzle, breakable wall, rune, platform, astral veil and seal, gate, Warden shield', async ({ browser }) => {
   const { page, errors } = await fresh(browser);
-  await page.evaluate(() => window.__mystic.region.getState().request('proving'));
+  await page.evaluate(() => window.__mystic.region.getState().request('mystic'));
   await waitFor(page, () => !!window.__mystic.worldObjects.get('pg-prism'), null, 60000);
   await teleport(page, [400, 0.05, 10], 0);
   // Bridge collapses once you are in the arena.
@@ -367,7 +367,7 @@ test('Proving Grounds: beam puzzle, breakable wall, rune, platform, astral veil 
 
 test('Time Manipulation restores the collapsed bridge (Unbroken)', async ({ browser }) => {
   const { page } = await fresh(browser);
-  await page.evaluate(() => window.__mystic.region.getState().request('proving'));
+  await page.evaluate(() => window.__mystic.region.getState().request('mystic'));
   await waitFor(page, () => !!window.__mystic.worldObjects.get('pg-plank-3'), null, 60000);
   await teleport(page, [400, 0.05, 8], 0);
   await waitFor(page, () => window.__mystic.mechanisms.getState().bridgeCollapsed, null, 15000);

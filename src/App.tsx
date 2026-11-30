@@ -9,7 +9,8 @@ import { startKeyboardSpellInput } from './game/spells/keyboardSpellInput';
 import { GestureEngine } from './game/gestures/GestureEngine';
 import { AudioManager } from './game/audio/AudioManager';
 import { playerState } from './game/player/playerState';
-import { loadGame, saveGame } from './game/save/saveService';
+import { loadGame, saveGame, type SaveGame } from './game/save/saveService';
+import { saveHooks } from './game/save/saveHooks';
 import { PLAYER_SPAWN } from './data/sanctumLayout';
 import { MainMenu } from './game/ui/MainMenu';
 import { PauseMenu } from './game/ui/PauseMenu';
@@ -18,26 +19,51 @@ import { ControlsPanel } from './game/ui/ControlsPanel';
 import { CalibrationScreen } from './game/ui/CalibrationScreen';
 import { HUD, Toasts } from './game/ui/HUD';
 import { Grimoire } from './game/ui/Grimoire';
+import { Codex } from './game/ui/Codex';
+import { NewGameConfirm } from './game/ui/NewGameConfirm';
+import { DialoguePanel, CinematicOverlay, StoryBanners } from './game/ui/StoryUI';
+import { TransitionOverlay } from './game/ui/TransitionOverlay';
 import { useProgress } from './game/state/progressStore';
 import { ScreenOverlay } from './game/vfx/ScreenOverlay';
 import { EncounterDirector } from './game/enemies/EncounterDirector';
 import { PortalStore } from './game/regions/portals';
-import { useRegion } from './game/regions/regions';
+import { useRegion, REGION_INFO } from './game/regions/regions';
+import { whenReady, useFade } from './game/regions/travel';
 import { useCombat } from './game/combat/combatStore';
+import { playerCombatHooks } from './game/combat/playerCombat';
 import { useMechanisms } from './game/regions/proving/mechanisms';
+import { useCampaign } from './game/campaign/campaignStore';
+import { installCampaignEffects } from './game/campaign/campaignEffects';
+import { useCinematic } from './game/cinematics/cinematicStore';
+import { chapterIntro } from './game/cinematics/library';
+import { useDialogue } from './game/dialogue/dialogueStore';
+import { useBanners } from './game/ui/storyBanners';
 
-async function persist() {
+function snapshot(): Omit<SaveGame, 'version' | 'savedAt'> {
   const g = getGame();
-  if (g.screen !== 'playing' && g.screen !== 'paused') return;
-  const p = playerState.position;
-  await saveGame({
+  // Mid-astral, save where the body stands.
+  const p = playerState.mode === 'astral' ? playerState.body.position : playerState.position;
+  const prog = useProgress.getState();
+  const m = useMechanisms.getState();
+  return {
+    region: useRegion.getState().current,
     position: [p.x, p.y + 0.05, p.z],
     yaw: playerState.yaw,
     pitch: playerState.pitch,
     roomId: g.currentRoom,
     discoveredLore: g.discoveredLore,
     playTimeSeconds: playerState.playTime,
-  });
+    campaign: useCampaign.getState().data,
+    mastery: { xp: prog.xp, combos: prog.combos, hintsSeen: prog.hintsSeen },
+    world: { mechanisms: { runes: m.runes, seal: m.seal, gateOpen: m.gateOpen, platformActive: m.platformActive }, encounters: EncounterDirector.completedIds, cinematics: useCinematic.getState().seen },
+  };
+}
+
+async function persist() {
+  const g = getGame();
+  if (g.screen !== 'playing' && g.screen !== 'paused') return;
+  if (useCombat.getState().dead) return;
+  await saveGame(snapshot());
   g.setHasSave(true);
 }
 
@@ -53,11 +79,33 @@ function ClickToPlay({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** Clears transient world state (encounters, portals, story playback) before a new session. */
+function resetWorld() {
+  EncounterDirector.reset();
+  EncounterDirector.setCompleted([]);
+  PortalStore.clear();
+  SpellSystem.releaseAll();
+  SpellSystem.resetCooldowns();
+  useMechanisms.getState().reset();
+  useCombat.getState().set({ hp: 100, dead: false, boss: null, encounter: null, notices: [] });
+  useRegion.getState().reset();
+  useCinematic.getState().clear();
+  useDialogue.getState().end();
+  useBanners.getState().clear();
+  useFade.getState().set(0);
+  playerCombatHooks.checkpoint = null;
+  playerState.mode = 'physical';
+  getGame().setStory(null);
+  getGame().setInspect(null);
+}
+
 export default function App() {
   const screen = useGame((s) => s.screen);
   const overlay = useGame((s) => s.overlay);
   const pointerLocked = useGame((s) => s.pointerLocked);
+  const story = useGame((s) => s.story);
   const quality = useSettings((s) => s.quality);
+  const textScale = useSettings((s) => s.textScale);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastUnlock = useRef(0);
 
@@ -65,6 +113,8 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     SpellSystem.start();
+    installCampaignEffects();
+    saveHooks.persist = persist;
     const stopKeys = startKeyboardSpellInput();
     void (async () => {
       await useSettings.getState().load();
@@ -81,6 +131,11 @@ export default function App() {
       SpellSystem.stop();
     };
   }, []);
+
+  // Title music on the menu.
+  useEffect(() => {
+    if (screen === 'menu') AudioManager.setMusic('title');
+  }, [screen]);
 
   const lock = useCallback(() => {
     AudioManager.unlock();
@@ -108,46 +163,61 @@ export default function App() {
     lock();
   }, [lock]);
 
-  const resetWorld = () => {
-    EncounterDirector.reset();
-    PortalStore.clear();
-    SpellSystem.releaseAll();
-    useMechanisms.getState().reset();
-    useCombat.getState().set({ hp: 100, dead: false, boss: null, encounter: null, notices: [] });
-    useRegion.getState().setCurrent('sanctum');
-    playerState.mode = 'physical';
-  };
-
   const startGame = useCallback(() => {
     const g = getGame();
     resetWorld();
     g.newSession();
+    g.setOverlay(null);
     g.setDiscoveredLore([]);
     g.setCurrentRoom('foyer');
+    useProgress.getState().reset();
+    useCampaign.getState().reset();
     playerState.playTime = 0;
     playerState.teleport = { position: PLAYER_SPAWN.position, yaw: PLAYER_SPAWN.yaw, pitch: 0 };
     g.setScreen('playing');
     lock();
+    if (!new URLSearchParams(location.search).has('nointro')) useCinematic.getState().play(chapterIntro(1));
+    void persist();
   }, [lock]);
 
   const continueGame = useCallback(async () => {
-    const save = await loadGame();
-    if (!save) return startGame();
+    const res = await loadGame();
+    if (!res) return startGame();
+    const { save, recovered, migratedFrom } = res;
     const g = getGame();
     resetWorld();
     g.newSession();
+    g.setOverlay(null);
     g.setDiscoveredLore(save.discoveredLore);
     g.setCurrentRoom(save.roomId);
+    useCampaign.getState().restore(save.campaign);
+    if (save.mastery) useProgress.setState({ xp: { ...useProgress.getState().xp, ...save.mastery.xp }, combos: save.mastery.combos, hintsSeen: save.mastery.hintsSeen });
+    if (save.world?.mechanisms) useMechanisms.getState().set(save.world.mechanisms as Parameters<ReturnType<typeof useMechanisms.getState>['set']>[0]);
+    if (save.world?.encounters) EncounterDirector.setCompleted(save.world.encounters);
+    if (save.world?.cinematics) useCinematic.setState({ seen: save.world.cinematics });
     playerState.playTime = save.playTimeSeconds;
+    // Other regions load first (behind a fade) so you never land on missing ground.
+    if (save.region !== 'sanctum') {
+      useFade.getState().set(1, REGION_INFO[save.region].name);
+      useRegion.getState().pin(save.region, true);
+      await whenReady(save.region);
+      useRegion.getState().setCurrent(save.region);
+      useRegion.getState().pin(save.region, false);
+      window.setTimeout(() => useFade.getState().set(0), 300);
+    }
     playerState.teleport = { position: save.position, yaw: save.yaw, pitch: save.pitch };
     g.setScreen('playing');
     lock();
+    if (recovered) g.toast('Your last save was damaged; the previous one was restored.');
+    else if (migratedFrom) g.toast('Your save was updated to the new version of the game.');
   }, [lock, startGame]);
 
   const quitToTitle = useCallback(async () => {
     await persist();
     const g = getGame();
     g.setOverlay(null);
+    useCinematic.getState().clear();
+    useDialogue.getState().end();
     g.setScreen('menu');
     InputManager.exitPointerLock();
   }, []);
@@ -160,7 +230,8 @@ export default function App() {
       if (!locked) {
         lastUnlock.current = performance.now();
         const g = getGame();
-        if (g.screen === 'playing' && g.overlay === null) pause();
+        // Cinematics and conversations handle Esc themselves (skip), so they don't pause.
+        if (g.screen === 'playing' && g.overlay === null && g.story === null) pause();
       }
     };
     const onError = () => {
@@ -170,22 +241,27 @@ export default function App() {
     document.addEventListener('pointerlockchange', onChange);
     document.addEventListener('pointerlockerror', onError);
     const offPress = InputManager.onPress((a) => {
-      if (a === 'grimoire') {
-        const g = getGame();
-        if (g.overlay === 'grimoire') closeOverlayRef.current();
-        else if (!g.overlay && (g.screen === 'playing' || g.screen === 'paused')) g.setOverlay('grimoire');
+      const g = getGame();
+      if (a === 'grimoire' || a === 'journal' || a === 'map') {
+        if (g.story) return;
+        const want = a === 'grimoire' ? 'grimoire' : 'codex';
+        if (g.overlay === want && (a === 'grimoire' || g.codexTab === (a === 'map' ? 'map' : 'journal'))) closeOverlayRef.current();
+        else if ((!g.overlay || g.overlay === 'codex' || g.overlay === 'grimoire') && (g.screen === 'playing' || g.screen === 'paused')) {
+          if (a === 'grimoire') g.setOverlay('grimoire');
+          else g.openCodex(a === 'map' ? 'map' : 'journal');
+          AudioManager.ui('page');
+        }
         return;
       }
       if (a === 'gestureTest') {
         const s = useSettings.getState();
         s.set('gesturePreview', !s.gesturePreview);
-        getGame().toast(s.gesturePreview ? 'Gesture preview off: gestures cast spells' : 'Gesture preview on: gestures are shown, not cast');
+        g.toast(s.gesturePreview ? 'Gesture preview off: gestures cast spells' : 'Gesture preview on: gestures are shown, not cast');
         return;
       }
       if (a !== 'pause') return;
       if (performance.now() - lastUnlock.current < 350) return; // Esc already handled by unlock
-      const g = getGame();
-      if (g.overlay) return; // folios handle their own Esc
+      if (g.overlay || g.story) return; // folios, cinematics and conversations handle their own Esc
       if (g.screen === 'playing') {
         if (g.inspect) g.setInspect(null);
         else pause();
@@ -214,7 +290,7 @@ export default function App() {
     }
   }, [overlay, screen]);
 
-  // Autosave while playing.
+  // Autosave while playing (and at story milestones, via campaign effects).
   useEffect(() => {
     if (screen !== 'playing') return;
     const id = window.setInterval(() => void persist(), 30000);
@@ -231,14 +307,18 @@ export default function App() {
     InputManager.attach(c);
   }, []);
 
-  const needsClick = screen === 'playing' && overlay === null && !pointerLocked;
+  const needsClick = screen === 'playing' && overlay === null && !pointerLocked && story === null;
 
   return (
-    <div className="app">
+    <div className="app" style={{ ['--text-scale' as string]: textScale }}>
       <GameCanvas onCreated={onCanvas} />
       <div className="layer">
         <ScreenOverlay enabled={quality === 'low' && (screen === 'playing' || screen === 'paused')} />
-        {(screen === 'playing' || screen === 'paused') && screen === 'playing' && <HUD />}
+        {screen === 'playing' && story === null && <HUD />}
+        {screen === 'playing' && <StoryBanners />}
+        {screen === 'playing' && <DialoguePanel />}
+        {screen === 'playing' && <CinematicOverlay />}
+        <TransitionOverlay />
         {screen !== 'playing' && <Toasts />}
         <AnimatePresence>
           {screen === 'loading' && (
@@ -246,7 +326,7 @@ export default function App() {
               <p>Opening the Sanctum…</p>
             </motion.div>
           )}
-          {screen === 'menu' && !overlay && <MainMenu key="menu" onStart={startGame} onContinue={() => void continueGame()} />}
+          {screen === 'menu' && !overlay && <MainMenu key="menu" onStart={() => (useGame.getState().hasSave ? getGame().setOverlay('newgame') : startGame())} onContinue={() => void continueGame()} />}
           {screen === 'paused' && !overlay && <PauseMenu key="pause" onResume={resume} onQuit={() => void quitToTitle()} />}
           {needsClick && <ClickToPlay key="click" onClick={lock} />}
         </AnimatePresence>
@@ -255,6 +335,8 @@ export default function App() {
           {overlay === 'controls' && <ControlsPanel key="controls" onClose={closeOverlay} />}
           {overlay === 'calibration' && <CalibrationScreen key="calibration" onClose={closeOverlay} />}
           {overlay === 'grimoire' && <Grimoire key="grimoire" onClose={closeOverlay} />}
+          {overlay === 'codex' && <Codex key="codex" onClose={closeOverlay} />}
+          {overlay === 'newgame' && <NewGameConfirm key="newgame" onConfirm={startGame} onCancel={() => getGame().setOverlay(null)} />}
         </AnimatePresence>
       </div>
     </div>

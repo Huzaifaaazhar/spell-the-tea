@@ -5,6 +5,8 @@ import { playerState } from '../player/playerState';
 import { PLAYER_CONFIG as C } from '../player/playerConfig';
 import { getSettings } from '../state/settingsStore';
 import { screenFx } from '../vfx/screenFx';
+import { cameraDirector } from './cameraDirector';
+import { REGION_INFO, useRegion } from '../regions/regions';
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -61,6 +63,31 @@ export function FirstPersonCamera() {
 
     playerState.eye.copy(camera.position);
     camera.getWorldDirection(playerState.forward);
+
+    // Dialogue / cinematic framing: blend from the player's view to the director's pose.
+    const cd = cameraDirector;
+    const target = cd.active ? 1 : 0;
+    if (cd.cut) {
+      cd.weight = target;
+      cd.cut = false;
+    } else cd.weight += (target - cd.weight) * (1 - Math.exp(-dt * cd.rate));
+    if (Math.abs(cd.weight - target) < 0.002) cd.weight = target;
+    if (cd.weight > 0.001) {
+      const w = cd.weight * cd.weight * (3 - 2 * cd.weight);
+      camera.position.lerp(cd.position, w);
+      camera.quaternion.slerp(cd.quaternion, w);
+      const f = THREE.MathUtils.lerp(fov.current, cd.fov, w);
+      if (Math.abs(camera.fov - f) > 0.01) {
+        camera.fov = f;
+        camera.updateProjectionMatrix();
+      }
+    }
+    // Per-region view distance.
+    const far = REGION_INFO[useRegion.getState().current].palette.far;
+    if (camera.far !== far) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
   }, -5);
 
   return null;

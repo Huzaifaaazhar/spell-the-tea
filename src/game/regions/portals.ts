@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { RegionId } from './regions';
+import { useRegion, type RegionId } from './regions';
 
 export interface Portal {
   id: string;
@@ -14,7 +14,13 @@ export interface Portal {
   /** 0..1 open amount (animated by the renderer). */
   open: number;
   closing: boolean;
+  /** 'sling' = cast with the Sling Ring (temporary); 'gate' = the Sanctum's Gate of Many Worlds (stable). */
+  kind: 'sling' | 'gate';
+  /** Height of the ground below the portal (where travellers land). */
+  floor: number;
 }
+
+type PortalEnd = { region: RegionId; center: THREE.Vector3; normal: THREE.Vector3; radius?: number; floor?: number };
 
 let nextId = 1;
 const portals = new Map<string, Portal>();
@@ -54,15 +60,22 @@ export const PortalStore = {
       listeners.delete(fn);
     };
   },
-  openPair(a: { region: RegionId; center: THREE.Vector3; normal: THREE.Vector3 }, b: { region: RegionId; center: THREE.Vector3; normal: THREE.Vector3 }, lifetimeMs: number) {
+  openPair(a: PortalEnd, b: PortalEnd, lifetimeMs: number, kind: Portal['kind'] = 'sling') {
     const now = performance.now();
     const ida = `portal-${nextId++}`;
     const idb = `portal-${nextId++}`;
-    const base = { radius: 1.25, openedAt: now, closesAt: now + lifetimeMs, open: 0, closing: false };
-    portals.set(ida, { ...base, id: ida, region: a.region, center: a.center.clone(), normal: a.normal.clone().normalize(), linkId: idb });
-    portals.set(idb, { ...base, id: idb, region: b.region, center: b.center.clone(), normal: b.normal.clone().normalize(), linkId: ida });
+    const base = { openedAt: now, closesAt: now + lifetimeMs, open: 0, closing: false, kind };
+    const mk = (id: string, e: PortalEnd, link: string): Portal => ({ ...base, id, region: e.region, center: e.center.clone(), normal: e.normal.clone().normalize(), linkId: link, radius: e.radius ?? 1.25, floor: e.floor ?? e.center.y - 1.4 });
+    portals.set(ida, mk(ida, a, idb));
+    portals.set(idb, mk(idb, b, ida));
+    // Keep both ends' regions loaded while the portal exists.
+    useRegion.getState().pin(a.region, true);
+    useRegion.getState().pin(b.region, true);
     emit();
     return [ida, idb] as const;
+  },
+  ofKind(kind: Portal['kind']) {
+    return [...portals.values()].filter((p) => p.kind === kind);
   },
   /** Starts closing a portal and its partner. */
   close(id: string) {
@@ -73,11 +86,15 @@ export const PortalStore = {
   remove(id: string) {
     const p = portals.get(id);
     if (!p) return;
+    const q = portals.get(p.linkId);
     portals.delete(id);
     portals.delete(p.linkId);
+    useRegion.getState().pin(p.region, false);
+    if (q) useRegion.getState().pin(q.region, false);
     emit();
   },
   clear() {
+    for (const p of portals.values()) useRegion.getState().pin(p.region, false);
     portals.clear();
     emit();
   },

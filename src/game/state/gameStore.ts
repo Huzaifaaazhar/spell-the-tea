@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 
 export type Screen = 'loading' | 'menu' | 'playing' | 'paused';
-export type Overlay = null | 'settings' | 'controls' | 'calibration' | 'grimoire';
+export type Overlay = null | 'settings' | 'controls' | 'calibration' | 'grimoire' | 'codex' | 'newgame';
+export type CodexTab = 'journal' | 'map' | 'relics';
+/** Story moments that take control away from the player. */
+export type StoryMode = null | 'dialogue' | 'cinematic';
 
 export interface InteractionPrompt {
   id: string;
@@ -33,6 +36,10 @@ interface GameState {
   discoveredLore: string[];
   /** Incremented when a new game starts so world/player can reset. */
   sessionId: number;
+  story: StoryMode;
+  codexTab: CodexTab;
+  setStory: (s: StoryMode) => void;
+  openCodex: (tab: CodexTab) => void;
   setScreen: (s: Screen) => void;
   setOverlay: (o: Overlay) => void;
   setPointerLocked: (v: boolean) => void;
@@ -60,6 +67,12 @@ export const useGame = create<GameState>((set, get) => ({
   hasSave: false,
   discoveredLore: [],
   sessionId: 0,
+  story: null,
+  codexTab: 'journal',
+  setStory: (story) => {
+    if (get().story !== story) set({ story });
+  },
+  openCodex: (codexTab) => set({ codexTab, overlay: 'codex' }),
   setScreen: (screen) => set({ screen }),
   setOverlay: (overlay) => set({ overlay }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
@@ -90,6 +103,12 @@ export const getGame = () => useGame.getState();
 
 /** True when the player should be able to move/look/cast. */
 export function isGameplayActive(): boolean {
+  const g = useGame.getState();
+  return g.screen === 'playing' && g.overlay === null && g.story === null;
+}
+
+/** Playing and not in a menu (dialogue / cinematics still count as "in the world"). */
+export function isInWorld(): boolean {
   const g = useGame.getState();
   return g.screen === 'playing' && g.overlay === null;
 }

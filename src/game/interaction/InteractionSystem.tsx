@@ -11,6 +11,11 @@ import { worldEvents } from '../world/worldEvents';
 import { Interactables, type Interactable } from './interactables';
 import { useRegion } from '../regions/regions';
 import { QUERY } from '../physics/groups';
+import { campaign, useCampaign } from '../campaign/campaignStore';
+import { travelTo } from '../regions/travel';
+import { PortalStore } from '../regions/portals';
+import { openGatePortal } from '../regions/PortalSystem';
+import { REGION_INFO, type RegionId } from '../regions/regions';
 
 const RANGE = 2.9;
 const CONE = Math.cos((28 * Math.PI) / 180);
@@ -26,15 +31,45 @@ function anchorFor(p: PropDef): THREE.Vector3 {
   return new THREE.Vector3(p.pos[0], p.pos[1] + h, p.pos[2]);
 }
 
+/** Touching the Gate of Many Worlds: open it, or turn it to the next world you can reach. */
+function chooseGateDestination() {
+  const d = useCampaign.getState().data;
+  const free = useCampaign.getState().freePlay;
+  const options = (['newyork', 'mystic', 'dark', 'fractured'] as RegionId[]).filter((r) => free || d.unlockedRegions.includes(r));
+  if (!options.length) {
+    getGame().toast('The Gate is not attuned to any world yet.');
+    return;
+  }
+  const open = PortalStore.ofKind('gate')[0];
+  const current = open ? PortalStore.get(open.linkId)?.region : null;
+  // First touch opens to the attuned world; later touches cycle.
+  let next: RegionId = d.attuned && d.attuned !== 'sanctum' && options.includes(d.attuned) ? d.attuned : options[0];
+  if (current) next = options[(options.indexOf(current as RegionId) + 1) % options.length];
+  useCampaign.getState().attune(next);
+  openGatePortal(next);
+  getGame().toast(`The Gate opens onto ${REGION_INFO[next].name}.${options.length > 1 ? ' Touch it again to choose another world.' : ''}`);
+}
+
 /** Executes a Sanctum prop's interaction. */
 export function interactWith(prop: PropDef) {
   const game = getGame();
   const i = prop.interact;
   if (!i) return;
   switch (i.action) {
-    case 'lore':
-    case 'orrery':
     case 'portal': {
+      if (campaign.hasFlag('gate-attuned') || useCampaign.getState().freePlay) {
+        chooseGateDestination();
+        break;
+      }
+      const lore = i.loreId ? LORE[i.loreId] : undefined;
+      if (lore) {
+        game.setInspect({ id: prop.id, title: lore.title, body: lore.body, kicker: lore.kicker });
+        game.discoverLore(lore.id);
+      }
+      break;
+    }
+    case 'lore':
+    case 'orrery': {
       const lore = i.loreId ? LORE[i.loreId] : undefined;
       if (lore) {
         game.setInspect({ id: prop.id, title: lore.title, body: lore.body, kicker: lore.kicker });
@@ -43,7 +78,8 @@ export function interactWith(prop: PropDef) {
       break;
     }
     case 'door':
-      game.toast('The city can wait. Something inside the Sanctum needs you first.');
+      if (campaign.hasFlag('door-open') || useCampaign.getState().freePlay) void travelTo('newyork', undefined, 'Bleecker Street');
+      else game.toast('Wong has sealed the doors. Something inside the Sanctum needs you first.');
       break;
     case 'tablet':
       game.setOverlay('grimoire');

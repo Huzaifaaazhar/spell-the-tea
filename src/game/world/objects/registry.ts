@@ -25,6 +25,8 @@ export interface SpellHit {
   point: THREE.Vector3;
   direction: THREE.Vector3;
   impulse?: number;
+  /** Projectile tags ('pierce' for a shield-charged bolt, 'heavy'…). */
+  tags?: string[];
 }
 
 export interface WorldObject {

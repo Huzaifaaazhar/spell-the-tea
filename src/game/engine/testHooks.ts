@@ -19,6 +19,22 @@ import { useProgress } from '../state/progressStore';
 import { useMechanisms } from '../regions/proving/mechanisms';
 import { Defenses } from '../combat/defenses';
 import * as THREE from 'three';
+import { useCampaign, campaign } from '../campaign/campaignStore';
+import { useCinematic } from '../cinematics/cinematicStore';
+import { useDialogue } from '../dialogue/dialogueStore';
+import { useTraining } from '../training/challenges';
+import { npcRuntime } from '../npc/NPCLayer';
+import { travelTo, useFade } from '../regions/travel';
+import { openGatePortal } from '../regions/PortalSystem';
+import { COLLECTIBLES } from '../campaign/collectibles';
+import { takeCollectible } from '../campaign/CollectiblesLayer';
+import { loadGame } from '../save/saveService';
+import { saveHooks } from '../save/saveHooks';
+import { seamState } from '../enemies/seamState';
+import { useBanners } from '../ui/storyBanners';
+import { LOCATIONS } from '../campaign/locations';
+import { Interactables } from '../interaction/interactables';
+import { AudioManager } from '../audio/AudioManager';
 
 /** Read-only-ish handles for automated browser tests and debugging. */
 export function exposeTestHooks() {
@@ -44,5 +60,23 @@ export function exposeTestHooks() {
     mechanisms: useMechanisms,
     Defenses,
     THREE,
+    campaignStore: useCampaign,
+    campaign,
+    cinematic: useCinematic,
+    dialogue: useDialogue,
+    training: useTraining,
+    npcRuntime,
+    travelTo,
+    fade: useFade,
+    openGatePortal,
+    COLLECTIBLES,
+    takeCollectible,
+    loadGame,
+    saveHooks,
+    seamState,
+    banners: useBanners,
+    LOCATIONS,
+    Interactables,
+    AudioManager,
   };
 }

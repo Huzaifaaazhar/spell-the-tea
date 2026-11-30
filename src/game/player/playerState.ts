@@ -30,6 +30,10 @@ export const playerState = {
   body: { position: new THREE.Vector3(), yaw: 0 },
   /** Max distance the astral form may stray from the body. */
   tether: 20,
+  /** Carried upward by a gravity well. */
+  lifting: false,
+  /** Gliding on the Cloak of Levitation. */
+  gliding: false,
   /** Set by save loading / respawn; the controller teleports on next frame. */
   teleport: null as null | { position: [number, number, number]; yaw: number; pitch: number },
 };

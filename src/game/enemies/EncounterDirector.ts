@@ -5,7 +5,7 @@ import { useCombat } from '../combat/combatStore';
 import { AudioManager } from '../audio/AudioManager';
 
 export interface WaveDef {
-  spawns: { archetype: Archetype; at: [number, number, number]; boss?: boolean }[];
+  spawns: { archetype: Archetype; at: [number, number, number]; boss?: boolean; yaw?: number }[];
 }
 
 export interface EncounterDef {
@@ -15,7 +15,14 @@ export interface EncounterDef {
   waves: WaveDef[];
   completeText: string;
   onComplete?: () => void;
+  /** Called for every enemy this encounter spawns (scripts use it to give enemies goals). */
+  onSpawn?: (e: import('./EnemyManager').EnemyState) => void;
+  /** Boss music / cinematic intro handled by the story layer. */
+  boss?: boolean;
 }
+
+type EncounterListener = (ev: { type: 'start' | 'complete' | 'reset'; id: string }) => void;
+const encounterListeners = new Set<EncounterListener>();
 
 const registry = new Map<string, EncounterDef>();
 
@@ -31,6 +38,41 @@ class EncounterDirectorImpl {
 
   register(def: EncounterDef) {
     registry.set(def.id, def);
+    return () => {
+      if (registry.get(def.id) === def) registry.delete(def.id);
+    };
+  }
+
+  has(id: string) {
+    return registry.has(id);
+  }
+
+  def(id: string) {
+    return registry.get(id);
+  }
+
+  on(fn: EncounterListener) {
+    encounterListeners.add(fn);
+    return () => {
+      encounterListeners.delete(fn);
+    };
+  }
+
+  private emitEv(type: 'start' | 'complete' | 'reset', id: string) {
+    for (const fn of [...encounterListeners]) fn({ type, id });
+  }
+
+  /** Lets an encounter be fought again (story retries, debug). */
+  forget(id: string) {
+    this.completed.delete(id);
+  }
+
+  setCompleted(ids: string[]) {
+    this.completed = new Set(ids);
+  }
+
+  get completedIds() {
+    return [...this.completed];
   }
 
   get current() {
@@ -57,6 +99,7 @@ class EncounterDirectorImpl {
       }
     });
     this.nextWave();
+    this.emitEv('start', id);
     return true;
   }
 
@@ -70,11 +113,13 @@ class EncounterDirectorImpl {
       useCombat.getState().notify({ kind: 'info', title: a.def.completeText }, 4500);
       a.def.onComplete?.();
       this.stop();
+      this.emitEv('complete', a.def.id);
       return;
     }
     for (const s of a.def.waves[a.wave].spawns) {
-      const e = EnemyManager.spawn(s.archetype, a.def.region, new THREE.Vector3(...s.at), { boss: s.boss });
+      const e = EnemyManager.spawn(s.archetype, a.def.region, new THREE.Vector3(...s.at), { boss: s.boss, yaw: s.yaw });
       a.ids.add(e.id);
+      a.def.onSpawn?.(e);
       if (s.boss) AudioManager.enemy('roar', e.pos);
     }
     this.report();
@@ -97,8 +142,10 @@ class EncounterDirectorImpl {
   /** Clears an encounter (player death, leaving the region). */
   reset(region?: string) {
     if (this.active && (!region || this.active.def.region === region)) {
-      for (const id of this.active.ids) EnemyManager.remove(id);
+      const id = this.active.def.id;
+      for (const eid of this.active.ids) EnemyManager.remove(eid);
       this.stop();
+      this.emitEv('reset', id);
       useCombat.getState().setEncounter(null, 0);
       useCombat.getState().setBoss(null);
     }

@@ -83,6 +83,61 @@ export const enemyActions = {
     }
   },
 
+  /** A fan of fast bolts (wraiths, the Seamwright). */
+  volley(e: EnemyState, n: number, speed: number, damage: number, color: string) {
+    const from = eyeOf(e).add(new THREE.Vector3(Math.sin(e.yaw), 0.2, Math.cos(e.yaw)).multiplyScalar(0.6));
+    const target = playerCenter().add(new THREE.Vector3(0, 0.3, 0));
+    const dir = target.sub(from).normalize();
+    const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    AudioManager.enemy('orb', from);
+    for (let i = 0; i < n; i++) {
+      const spread = n > 1 ? (i / (n - 1) - 0.5) * 0.5 : 0;
+      const vel = dir.clone().addScaledVector(side, spread).normalize().multiplyScalar(speed);
+      Projectiles.spawn({ owner: 'enemy', source: `${e.archetype}-bolt`, shooter: e.id, pos: from.clone(), vel, radius: 0.18, damage, type: 'void', color, size: 0.35, life: 4, homing: e.archetype === 'seamwright' ? { target: () => playerCenter(), strength: 0.6 } : undefined });
+    }
+  },
+
+  /** The Behemoth's charge connects. */
+  chargeHit(e: EnemyState) {
+    AudioManager.enemy('slam', e.pos);
+    addTrauma(0.5);
+    meleePlayer(eyeOf(e), { amount: 26, type: 'physical', source: e.id, knockback: 11 });
+  },
+
+  /** The Seamwright's convergence pulse: everything near him unless a shield or mandala stands between. */
+  pulse(e: EnemyState) {
+    const center = e.pos.clone().setY(e.pos.y + 1);
+    spawnShockwave(center.clone().setY(e.pos.y + 0.1), new THREE.Vector3(0, 1, 0), '#7fd8ff', 16, 1.2);
+    sparkBurst(center, '#7fd8ff', 90, 10);
+    AudioManager.shatter(center);
+    addTrauma(0.45);
+    const target = playerCenter();
+    if (target.distanceTo(center) > 16) return;
+    const block = playerState.mode === 'physical' ? Defenses.intersectSegment(center, target, 'enemy') : null;
+    if (block) block.defense.onBlock?.(block.point, 35, 'melee');
+    else damagePlayer({ amount: 35, type: 'void', source: e.id, direction: target.clone().sub(center).setY(0).normalize(), knockback: 8 });
+  },
+
+  /** Step through a seam to somewhere else. */
+  blink(e: EnemyState, to: THREE.Vector3) {
+    sparkBurst(e.pos.clone().setY(e.pos.y + 1), '#9a6bff', 30, 4);
+    e.pos.copy(to);
+    e.ai.teleported = 1;
+    sparkBurst(to.clone().setY(to.y + 1), '#9a6bff', 30, 4);
+    AudioManager.portalClose(to);
+  },
+
+  summonType(e: EnemyState, archetype: Parameters<typeof EnemyManager.spawn>[0], count: number) {
+    AudioManager.enemy('roar', e.pos);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random();
+      const p = e.pos.clone().add(new THREE.Vector3(Math.cos(a) * 4, 0, Math.sin(a) * 4));
+      p.y = e.spawnPos.y;
+      EnemyManager.spawn(archetype, e.region, p);
+      sparkBurst(p.clone().setY(p.y + 0.8), ENEMY_COLOR, 40, 5);
+    }
+  },
+
   /** Advances slam shockwaves: an expanding ring you can jump over. */
   updateSlams(dt: number) {
     for (let i = slams.length - 1; i >= 0; i--) {

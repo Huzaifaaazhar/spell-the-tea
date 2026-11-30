@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem, type SpellInstance } from '../SpellSystem';
 import { SPELL_INFO } from '../commands';
 import { useSpell } from './common';
@@ -58,7 +59,7 @@ export function TimeSpell() {
       }
       let slowed = 0;
       for (const e of EnemyManager.inRadius(center, RADIUS, region)) {
-        EnemyManager.slow(e.id, 0.35, 4000);
+        EnemyManager.slow(e.id, 0.35, 4000 + masteryBonus('CAST_TIME_REVERSAL').timeMs);
         EnemyManager.damage(e.id, { amount: 6, type: 'temporal', source: 'time', stagger: 0 });
         slowed++;
       }

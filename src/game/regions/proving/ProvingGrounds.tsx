@@ -21,6 +21,8 @@ import { useCombat } from '../../combat/combatStore';
 import { combos } from '../../spells/combos';
 import { AudioManager } from '../../audio/AudioManager';
 import { useSettings } from '../../state/settingsStore';
+import { useRegionLifecycle, useRegionLit } from '../useRegionLifecycle';
+import { Temples } from './Temples';
 
 // ------------------------------------------------------------------ sky
 const skyVert = /* glsl */ `
@@ -227,7 +229,7 @@ function RuneStone({ id, pos, label, touch }: { id: RuneId; pos: THREE.Vector3; 
     const offObj = worldObjects.register({
       id: `rune-${id}`,
       label,
-      region: 'proving',
+      region: 'mystic',
       kinds: new Set(['mechanism', 'mission']),
       radius: 0.7,
       mass: 0,
@@ -241,7 +243,7 @@ function RuneStone({ id, pos, label, touch }: { id: RuneId; pos: THREE.Vector3; 
       },
     });
     const offI = touch
-      ? Interactables.add({ id: `rune-${id}`, region: 'proving', position: pos.clone().setY(pos.y + 1.4), verb: 'Awaken', label, onInteract: () => useMechanisms.getState().activateRune(id), enabled: () => !useMechanisms.getState().runes[id] })
+      ? Interactables.add({ id: `rune-${id}`, region: 'mystic', position: pos.clone().setY(pos.y + 1.4), verb: 'Awaken', label, onInteract: () => useMechanisms.getState().activateRune(id), enabled: () => !useMechanisms.getState().runes[id] })
       : () => {};
     return () => {
       offObj();
@@ -314,11 +316,11 @@ function PlatformSigil() {
   const pos = useMemo(() => P(-14.6, 0, -4.2), []);
   useEffect(() => {
     const toggle = () => useMechanisms.getState().setPlatform(!useMechanisms.getState().platformActive);
-    const offI = Interactables.add({ id: 'platform-sigil', region: 'proving', position: pos.clone().setY(1.0), verb: 'Touch', label: 'Platform sigil', onInteract: toggle });
+    const offI = Interactables.add({ id: 'platform-sigil', region: 'mystic', position: pos.clone().setY(1.0), verb: 'Touch', label: 'Platform sigil', onInteract: toggle });
     const offO = worldObjects.register({
       id: 'platform-sigil',
       label: 'Platform sigil',
-      region: 'proving',
+      region: 'mystic',
       kinds: new Set(['mechanism']),
       radius: 0.5,
       mass: 0,
@@ -451,7 +453,7 @@ function GateAndVeil() {
     () =>
       Interactables.add({
         id: 'astral-seal',
-        region: 'proving',
+        region: 'mystic',
         position: sealPos,
         verb: 'Dispel',
         label: 'Astral seal',
@@ -500,20 +502,20 @@ function Triggers() {
     EncounterDirector.register({
       id: 'proving-trial',
       name: 'The Trial of Hands',
-      region: 'proving',
+      region: 'mystic',
       waves: TRIAL_WAVES.map((w) => ({ spawns: w.spawns.map((s) => ({ archetype: s.archetype, at: PA(s.at[0], s.at[1], s.at[2]) })) })),
       completeText: 'The trial is complete',
     });
     EncounterDirector.register({
       id: 'warden',
       name: 'Warden of the Threshold',
-      region: 'proving',
+      region: 'mystic',
       waves: [{ spawns: [{ archetype: 'warden', at: PA(0, 0, -34), boss: true }] }],
       completeText: 'The Warden falls. The threshold is yours.',
     });
     return Interactables.add({
       id: 'trial-stone',
-      region: 'proving',
+      region: 'mystic',
       position: stonePos.clone().setY(1.3),
       verb: 'Begin',
       label: 'The Trial of Hands',
@@ -523,7 +525,7 @@ function Triggers() {
   }, [stonePos]);
 
   useFrame(() => {
-    if (useRegion.getState().current !== 'proving') return;
+    if (useRegion.getState().current !== 'mystic') return;
     const p = playerState.mode === 'astral' ? playerState.body.position : playerState.position;
     const local = p.clone().sub(P(0, 0, 0));
     const m = useMechanisms.getState();
@@ -569,12 +571,15 @@ function SunLight({ visible }: { visible: boolean }) {
 
 /** The Proving Grounds: a test destination reached by Sling Ring portals. */
 export default function ProvingGrounds() {
+  useRegionLifecycle('mystic');
   const region = useRegion((s) => s.current);
   const gateOpen = useMechanisms((s) => s.gateOpen);
   const quality = useSettings((s) => s.quality);
-  const visible = region === 'proving';
+  const lit = useRegionLit('mystic');
+  const visible = region === 'mystic' || lit;
   return (
-    <group name="region-proving" visible={visible}>
+    <group name="region-mystic" visible={visible}>
+      <Temples />
       <Sky />
       <DistantRocks />
       {ISLANDS.map((i) => (

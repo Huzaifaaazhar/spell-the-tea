@@ -1,4 +1,5 @@
 import { InputManager } from '../input/InputManager';
+import { getSettings } from '../state/settingsStore';
 import { commandBus } from './commandBus';
 import { SPELL_BY_KEY_ACTION, SPELL_INFO, type SpellCommandType } from './commands';
 
@@ -11,6 +12,8 @@ import { SPELL_BY_KEY_ACTION, SPELL_INFO, type SpellCommandType } from './comman
  */
 export function startKeyboardSpellInput() {
   const send = (type: SpellCommandType, phase: 'begin' | 'release', source: 'keyboard' | 'mouse') => {
+    // Keyboard casting can be switched off (gesture-only play); releases always pass so nothing sticks.
+    if (phase === 'begin' && !getSettings().keyboardSpells) return;
     const hand = SPELL_INFO[type].hands === 2 ? 'both' : type === 'CAST_SHIELD' ? 'left' : 'right';
     commandBus.dispatch({ type, source, phase, hand, confidence: 1, timestamp: performance.now(), payload: phase === 'release' ? { thrust: 0.6 } : undefined });
   };

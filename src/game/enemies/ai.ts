@@ -12,6 +12,13 @@ export interface AIContext {
   throwRock: (e: EnemyState) => void;
   slam: (e: EnemyState) => void;
   summon: (e: EnemyState) => void;
+  volley: (e: EnemyState, n: number, speed: number, damage: number, color: string) => void;
+  chargeHit: (e: EnemyState) => void;
+  pulse: (e: EnemyState) => void;
+  blink: (e: EnemyState, to: THREE.Vector3) => void;
+  summonType: (e: EnemyState, archetype: EnemyState['archetype'], count: number) => void;
+  /** Positions the Seamwright may step to. */
+  anchors: () => THREE.Vector3[];
   others: EnemyState[];
 }
 
@@ -62,6 +69,7 @@ export function updateAI(e: EnemyState, ctx: AIContext): THREE.Vector3 {
   }
   if (EnemyManager.isRestrained(e, ctx.now)) {
     if (e.state !== 'restrained') setState(e, 'restrained');
+    e.ai.channel = 0; // bindings interrupt channelled attacks
     return out.copy(e.knock).multiplyScalar(0.2);
   }
   if (e.state === 'restrained') setState(e, 'recover');
@@ -69,12 +77,17 @@ export function updateAI(e: EnemyState, ctx: AIContext): THREE.Vector3 {
     if (e.stateTime > (e.archetype === 'warden' ? 0.8 : 0.5)) setState(e, 'recover');
     return out.copy(e.knock);
   }
+  // Stunned (the Behemoth after hitting a wall): dazed and open to everything.
+  if ((e.ai.stunUntil ?? 0) > ctx.now) return out.copy(e.knock).multiplyScalar(0.3);
 
-  to.copy(ctx.target).sub(e.pos).setY(0);
+  // A scripted goal overrides the player as target until the player comes close.
+  const goal = e.goal && e.pos.distanceTo(ctx.target) > 6 ? e.goal : null;
+  const target = goal ?? ctx.target;
+  to.copy(target).sub(e.pos).setY(0);
   const dist = to.length();
   const dir = dist > 1e-3 ? to.clone().divideScalar(dist) : new THREE.Vector3(0, 0, 1);
   const eye = e.pos.clone().setY(e.pos.y + e.def.height * 0.8);
-  const targetEye = ctx.target.clone().setY(ctx.target.y + 1.4);
+  const targetEye = target.clone().setY(target.y + 1.4);
 
   switch (e.archetype) {
     case 'ravager': {
@@ -190,6 +203,175 @@ export function updateAI(e: EnemyState, ctx: AIContext): THREE.Vector3 {
           break;
         default:
           setState(e, 'chase');
+      }
+      break;
+    }
+    case 'construct': {
+      // Drifts in a slow circle around where it was placed. Never attacks.
+      const a = ctx.now / 2600 + e.spawnPos.x;
+      const goal = e.spawnPos.clone().add(new THREE.Vector3(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6));
+      const d = goal.sub(e.pos).setY(0);
+      out.copy(d).multiplyScalar(Math.min(e.def.speed, d.length() * 2) / Math.max(1e-3, d.length()));
+      face(e, dist < 10 ? dir : out.clone().normalize(), 3, dt);
+      break;
+    }
+    case 'behemoth': {
+      const enraged = e.phase >= 1;
+      if (enraged && !e.ai.summoned) {
+        e.ai.summoned = 1;
+        ctx.summonType(e, 'ravager', 2);
+      }
+      switch (e.state) {
+        case 'idle':
+          if (dist < 30) setState(e, 'chase');
+          break;
+        case 'recover':
+          if (e.stateTime > (enraged ? 0.7 : 1.1)) setState(e, 'chase');
+          break;
+        case 'chase':
+          face(e, dir, 2.5, dt);
+          out.copy(dir).multiplyScalar(e.def.speed * (enraged ? 1.25 : 1) * slowed);
+          if (e.attackCooldown <= 0) {
+            if (dist < 4.2) {
+              setState(e, 'windup');
+              e.ai.move = 0; // stomp
+            } else if (dist > 7 && ctx.los(eye, targetEye)) {
+              setState(e, 'windup');
+              e.ai.move = 2; // charge
+              e.ai.cx = dir.x;
+              e.ai.cz = dir.z;
+            } else if (dist > 9) {
+              setState(e, 'windup');
+              e.ai.move = 1; // hurl debris
+            }
+          }
+          break;
+        case 'windup': {
+          if (e.ai.move === 2) {
+            // Telegraph: paw the ground, locked onto where you stood.
+            face(e, new THREE.Vector3(e.ai.cx, 0, e.ai.cz), 6, dt);
+            if (e.stateTime > (enraged ? 0.75 : 1.0)) {
+              setState(e, 'attack');
+              e.ai.hit = 0;
+            }
+          } else {
+            face(e, dir, 4, dt);
+            if (e.stateTime > 0.9) {
+              if (e.ai.move === 0) ctx.slam(e);
+              else ctx.throwRock(e);
+              setState(e, 'attack');
+            }
+          }
+          break;
+        }
+        case 'attack':
+          if (e.ai.move === 2) {
+            out.set(e.ai.cx, 0, e.ai.cz).multiplyScalar(14 * slowed);
+            if (!e.ai.hit && dist < e.def.radius + 1.1) {
+              e.ai.hit = 1;
+              ctx.chargeHit(e);
+            }
+            // Ran into something solid: stunned.
+            if (e.stateTime > 0.2 && (e.ai.moveRatio ?? 1) < 0.35) {
+              e.ai.stunUntil = ctx.now + 3200;
+              EnemyManager.slow(e.id, 1, 0);
+              ctx.slam(e);
+              setState(e, 'recover');
+              e.attackCooldown = 2.5;
+              break;
+            }
+            if (e.stateTime > 1.5) {
+              setState(e, 'recover');
+              e.attackCooldown = enraged ? 1.6 : 2.4;
+            }
+          } else if (e.stateTime > 0.5) {
+            setState(e, 'recover');
+            e.attackCooldown = enraged ? 1.4 : 2.0;
+          }
+          break;
+        default:
+          setState(e, 'chase');
+      }
+      break;
+    }
+    case 'wraith': {
+      face(e, dir, 7, dt);
+      const visible = ctx.los(eye, targetEye);
+      e.ai.blinkT = (e.ai.blinkT ?? 3 + Math.random() * 3) - dt;
+      if (e.ai.blinkT <= 0 && e.state !== 'cast') {
+        e.ai.blinkT = 4 + Math.random() * 3;
+        const a = Math.random() * Math.PI * 2;
+        const r = 6 + Math.random() * 3;
+        const p = ctx.target.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+        p.y = e.pos.y;
+        ctx.blink(e, p);
+      }
+      switch (e.state) {
+        case 'cast':
+          if (e.stateTime > 0.55) {
+            ctx.volley(e, 3, 16, 6, '#c86bff');
+            e.attackCooldown = 2 + Math.random();
+            setState(e, 'strafe');
+          }
+          break;
+        default: {
+          if (e.state !== 'strafe') setState(e, 'strafe');
+          const lateral = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(Math.sin(ctx.now / 700 + e.spawnPos.x) > 0 ? 1 : -1);
+          if (dist < 5) out.copy(dir).multiplyScalar(-e.def.speed);
+          else if (dist > 11) out.copy(dir).multiplyScalar(e.def.speed);
+          out.addScaledVector(lateral, e.def.speed * 0.7).multiplyScalar(slowed);
+          if (visible && e.attackCooldown <= 0 && dist < 20) setState(e, 'cast');
+        }
+      }
+      break;
+    }
+    case 'seamwright': {
+      face(e, dir, 5, dt);
+      const stage = e.phase;
+      // Summons on a timer, never too many at once.
+      e.ai.summonT = (e.ai.summonT ?? 8) - dt;
+      if (e.ai.summonT <= 0) {
+        e.ai.summonT = stage === 2 ? 16 : 14;
+        if (ctx.others.filter((o) => o !== e && o.state !== 'dead').length < 3) ctx.summonType(e, stage === 2 ? 'wraith' : 'ravager', 2);
+      }
+      // Drift in a slow circle above the Orrery.
+      const a = ctx.now / 5000;
+      const home = e.spawnPos.clone().add(new THREE.Vector3(Math.cos(a) * 3, 0, Math.sin(a) * 3));
+      const drift = home.sub(e.pos).setY(0);
+      if (stage === 1) {
+        // Stage two: step between anchors, then channel a pulse (bind to interrupt).
+        e.ai.blinkT = (e.ai.blinkT ?? 3) - dt;
+        if (e.ai.blinkT <= 0 && e.state !== 'cast') {
+          e.ai.blinkT = 7;
+          const anchors = ctx.anchors();
+          if (anchors.length) ctx.blink(e, anchors[Math.floor(Math.random() * anchors.length)].clone());
+          setState(e, 'cast');
+          e.ai.channel = 1;
+        }
+        if (e.state === 'cast') {
+          if (!e.ai.channel) setState(e, 'recover');
+          else if (e.stateTime > 3.2) {
+            ctx.pulse(e);
+            e.ai.channel = 0;
+            setState(e, 'recover');
+          }
+          return out.set(0, 0, 0);
+        }
+      }
+      if (e.state === 'recover' && e.stateTime > 0.8) setState(e, 'chase');
+      if (e.state === 'idle') setState(e, 'chase');
+      out.copy(drift).multiplyScalar(0.6);
+      if (e.attackCooldown <= 0 && e.state !== 'cast') {
+        ctx.volley(e, stage === 2 ? 5 : 3, stage === 2 ? 15 : 12, stage === 2 ? 9 : 8, '#7fd8ff');
+        e.attackCooldown = stage === 0 ? 2.6 : stage === 1 ? 3.4 : 2.2;
+      }
+      if (stage === 2) {
+        e.ai.blinkT = (e.ai.blinkT ?? 4) - dt;
+        if (e.ai.blinkT <= 0) {
+          e.ai.blinkT = 5 + Math.random() * 2;
+          const anchors = ctx.anchors();
+          if (anchors.length) ctx.blink(e, anchors[Math.floor(Math.random() * anchors.length)].clone());
+        }
       }
       break;
     }

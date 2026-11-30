@@ -12,6 +12,8 @@ import { RoomLights } from './Lighting';
 import { Atmosphere } from './Atmosphere';
 import { useGame } from '../state/gameStore';
 import { useRegion } from '../regions/regions';
+import { useRegionLifecycle } from '../regions/useRegionLifecycle';
+import { SanctumExtras } from './SanctumExtras';
 
 interface RoomBatch {
   id: RoomId;
@@ -81,6 +83,7 @@ export default function Sanctum() {
   const shelves = useMemo(() => PROPS.filter((p) => p.type === 'bookshelf'), []);
   const region = useRegion((s) => s.current);
   const screen = useGame((s) => s.screen);
+  useRegionLifecycle('sanctum');
 
   return (
     <group name="region-sanctum" visible={region === 'sanctum' || screen === 'menu' || screen === 'loading'}>
@@ -116,6 +119,7 @@ export default function Sanctum() {
       <FloorSeal position={[0, 0.32, -31]} radius={3.8} speed={-0.08} opacity={0.6} variant={1} />
       <FloorSeal position={[21, 0.045, 9]} radius={3.0} speed={0.05} opacity={0.4} />
       <Atmosphere visible={visible} />
+      <SanctumExtras />
     </group>
   );
 }

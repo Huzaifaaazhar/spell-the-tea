@@ -72,4 +72,22 @@ export const LORE: Record<string, LoreEntry> = {
     title: 'The crimson cloak',
     body: 'It is not on the stand so much as waiting near it. As you approach, one corner of the collar lifts, considers you, and settles again. Not yet, it seems to say.',
   },
+  maya: {
+    id: 'maya',
+    kicker: 'Training hall',
+    title: 'Maya Okafor',
+    body: 'An apprentice who found the Sanctum by following a door that had not been there the day before. She has been dusting the relics for two years, and practising with them for slightly less.',
+  },
+  rooftops: {
+    id: 'rooftops',
+    kicker: 'Bleecker Street rumours',
+    title: 'The rooftop walker',
+    body: 'Theo swears an old man walks the roofs over Thompson Street at night and leaves little brass things behind. The statue in Concord Square broke last winter; a child says it was holding something when it fell.',
+  },
+  proving: {
+    id: 'proving',
+    kicker: 'The Mystic Realm',
+    title: 'The Proving Grounds',
+    body: 'Built by masters whose names the weather of a thousand worlds wore away. Only the trials remain, and a keeper who remembers every student who ever failed them, and the few who did not.',
+  },
 };

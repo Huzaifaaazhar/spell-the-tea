@@ -9,6 +9,8 @@ import { getGame, isGameplayActive } from '../state/gameStore';
 import { PLAYER_SPAWN, roomAt } from '../../data/sanctumLayout';
 import { COLLISION, QUERY } from '../physics/groups';
 import { movingPlatforms } from '../physics/movingPlatforms';
+import { gravityZones } from '../physics/gravityZones';
+import { campaign } from '../campaign/campaignStore';
 import { REGION_INFO, regionAt, useRegion } from '../regions/regions';
 import { useCombat } from '../combat/combatStore';
 import { damagePlayer } from '../combat/playerCombat';
@@ -115,9 +117,9 @@ export function PlayerController() {
     const hasInput = wish.lengthSq() > 0;
     if (hasInput) wish.normalize();
     const sprinting = active && hasInput && InputManager.isDown('sprint') && InputManager.isDown('forward') && !astral;
-    const targetSpeed = astral ? 3.6 : sprinting ? C.sprintSpeed : C.walkSpeed;
+    const targetSpeed = (astral ? 3.6 : sprinting ? C.sprintSpeed : C.walkSpeed) * s.moveSpeed;
     const grounded = t.wasGrounded || astral;
-    const accel = grounded ? (hasInput ? C.groundAccel : C.groundDecel) : C.airAccel;
+    const accel = grounded ? (hasInput ? C.groundAccel : C.groundDecel) : playerState.gliding ? C.airAccel * 2.2 : C.airAccel;
     const tx = wish.x * targetSpeed;
     const tz = wish.z * targetSpeed;
     // Move horizontal velocity toward target at a bounded rate (smooth accel/decel).
@@ -143,13 +145,29 @@ export function PlayerController() {
     } else {
       t.coyote = grounded ? C.coyoteTime : Math.max(0, t.coyote - dt);
       t.jumpBuffer = Math.max(0, t.jumpBuffer - dt);
+      // Region gravity, low-gravity pockets and lifting wells.
+      const zone = gravityZones.at(playerState.position);
+      let g = REGION_INFO[useRegion.getState().current].gravity;
+      if (zone?.kind === 'low') g *= zone.strength;
       if (active && t.jumpBuffer > 0 && t.coyote > 0) {
-        vel.y = C.jumpVelocity;
+        vel.y = C.jumpVelocity * (g < 1 ? 1 + (1 - g) * 0.6 : 1);
         t.jumpBuffer = 0;
         t.coyote = 0;
       }
-      if (grounded && vel.y <= 0) vel.y = -1.5; // keep contact on slopes/stairs
-      vel.y = Math.max(vel.y - C.gravity * dt, -C.maxFallSpeed);
+      if (grounded && vel.y <= 0 && zone?.kind !== 'lift') vel.y = -1.5; // keep contact on slopes/stairs
+      if (zone?.kind === 'lift') {
+        const top = zone.center.y + zone.height;
+        const want = playerState.position.y < top - 0.6 ? zone.strength : 0.4;
+        vel.y += (want - vel.y) * Math.min(1, dt * 4);
+        playerState.lifting = true;
+      } else {
+        playerState.lifting = false;
+        vel.y = Math.max(vel.y - C.gravity * g * dt, -C.maxFallSpeed);
+      }
+      // The Cloak of Levitation: hold jump while falling to glide.
+      const canGlide = campaign.hasFlag('cloak') && !grounded && vel.y < -1 && active && InputManager.isDown('jump') && !zone;
+      playerState.gliding = canGlide;
+      if (canGlide) vel.y = Math.max(vel.y, -2.4);
     }
 
     desired.x = vel.x * dt;
@@ -195,7 +213,7 @@ export function PlayerController() {
       }
     }
     // Safety net: falling into the void returns you to the region's spawn.
-    const region = regionAt(next.x);
+    const region = regionAt(next.x, next.z);
     const info = REGION_INFO[region];
     if (next.y - CENTER_OFFSET < info.killY) {
       playerState.teleport = { position: info.spawn.position, yaw: info.spawn.yaw, pitch: 0 };
@@ -219,7 +237,7 @@ export function PlayerController() {
     t.roomCheck -= dt;
     if (t.roomCheck <= 0) {
       t.roomCheck = 0.25;
-      const region = regionAt(playerState.position.x);
+      const region = regionAt(playerState.position.x, playerState.position.z);
       useRegion.getState().setCurrent(region);
       if (region === 'sanctum') {
         const room = roomAt(playerState.position.x, playerState.position.y + 0.1, playerState.position.z);

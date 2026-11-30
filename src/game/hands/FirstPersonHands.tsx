@@ -13,6 +13,7 @@ import { HandTrackingService } from '../tracking/HandTrackingService';
 import { GestureEngine } from '../gestures/GestureEngine';
 import { getSettings } from '../state/settingsStore';
 import { isGameplayActive } from '../state/gameStore';
+import { cameraDirector } from '../camera/cameraDirector';
 
 type Side = 'left' | 'right';
 
@@ -136,6 +137,8 @@ export function FirstPersonHands() {
     const dt = Math.min(rawDt, 1 / 20);
     vm.position.copy(camera.position);
     vm.quaternion.copy(camera.quaternion);
+    // Dialogue framing and cinematics move the camera away from the player's eyes.
+    vm.visible = cameraDirector.weight < 0.02;
 
     const t = state.clock.elapsedTime;
     const active = isGameplayActive();

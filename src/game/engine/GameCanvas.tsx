@@ -20,7 +20,13 @@ import { ProjectileSystem } from '../combat/ProjectileSystem';
 import { CombatRuntime } from '../combat/CombatRuntime';
 import { EnemyLayer } from '../enemies/EnemyLayer';
 import { PortalSystem } from '../regions/PortalSystem';
-import { useRegion } from '../regions/regions';
+import { useRegion, REGION_IDS, REGION_INFO } from '../regions/regions';
+import { NPCLayer } from '../npc/NPCLayer';
+import { CollectiblesLayer } from '../campaign/CollectiblesLayer';
+import { CampaignRuntime } from '../campaign/CampaignRuntime';
+import { StoryDirector } from '../cinematics/StoryDirector';
+import { TrainingSystem } from '../training/TrainingSystem';
+import { CloakView } from '../hands/CloakView';
 import { PhysicsObject } from '../world/objects/PhysicsObject';
 import { SANCTUM_OBJECTS } from '../../data/sanctumObjects';
 import { InteractionSystem } from '../interaction/InteractionSystem';
@@ -40,7 +46,6 @@ function SceneEnvironment() {
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = env;
     scene.environmentIntensity = 0.12;
-    scene.background = new THREE.Color('#0c0a1c');
     return () => {
       scene.environment = null;
       env.dispose();
@@ -84,12 +89,24 @@ function PostFX({ quality }: { quality: 'medium' | 'high' }) {
   );
 }
 
+/** Fog, background and view distance follow the region you are in. */
+function RegionAtmosphere() {
+  const { scene } = useThree();
+  const region = useRegion((s) => s.current);
+  const screen = useGame((s) => s.screen);
+  useEffect(() => {
+    const p = REGION_INFO[screen === 'menu' ? 'sanctum' : region].palette;
+    scene.background = new THREE.Color(p.background);
+    scene.fog = p.fogDensity > 0 ? new THREE.FogExp2(p.fog, p.fogDensity) : null;
+  }, [scene, region, screen]);
+  return null;
+}
+
 function World() {
   const screen = useGame((s) => s.screen);
   const sessionId = useGame((s) => s.sessionId);
   const inGame = screen === 'playing' || screen === 'paused';
   const Region = REGIONS[DEFAULT_REGION].component;
-  const Proving = REGIONS.proving.component;
   const loaded = useRegion((s) => s.loaded);
   return (
     <>
@@ -98,12 +115,18 @@ function World() {
       {SANCTUM_OBJECTS.map((d) => (
         <PhysicsObject key={d.id} def={d} />
       ))}
-      {/* Other regions load on demand (first portal there). */}
-      {loaded.includes('proving') && (
-        <Suspense fallback={null}>
-          <Proving />
-        </Suspense>
-      )}
+      {/* Other regions are code-split and mount only when something needs them. */}
+      {REGION_IDS.filter((r) => r !== 'sanctum' && loaded.includes(r)).map((r) => {
+        const C = REGIONS[r].component;
+        return (
+          <Suspense key={r} fallback={null}>
+            <C />
+          </Suspense>
+        );
+      })}
+      <RegionAtmosphere />
+      <NPCLayer />
+      <CollectiblesLayer />
       <ParticleLayer />
       <Shockwaves />
       {inGame ? (
@@ -118,6 +141,10 @@ function World() {
           <PortalSystem />
           <InteractionSystem />
           <GameAudio />
+          <CampaignRuntime />
+          <StoryDirector />
+          <TrainingSystem />
+          <CloakView />
         </group>
       ) : (
         <CinematicCamera />

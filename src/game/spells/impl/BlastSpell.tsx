@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useRapier } from '@react-three/rapier';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem } from '../SpellSystem';
 import { useSpell, palm, aimRay } from './common';
 import { Projectiles } from '../../combat/projectiles';
@@ -58,7 +59,7 @@ export function BlastSpell() {
         pos: origin,
         vel: dir.multiplyScalar(aegis ? 34 : 30),
         radius: aegis ? 0.42 : 0.22,
-        damage: aegis ? 34 + absorbed * 8 : 22,
+        damage: (aegis ? 34 + absorbed * 8 : 22) * masteryBonus('CAST_ENERGY_BLAST').damageScale,
         type: 'eldritch',
         color: aegis ? '#ffe2a0' : '#ff8a1f',
         size: aegis ? 1.25 : 0.7,

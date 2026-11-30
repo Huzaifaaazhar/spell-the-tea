@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem, type SpellInstance } from '../SpellSystem';
 import { useSpell } from './common';
 import { Defenses } from '../../combat/defenses';
@@ -177,7 +178,7 @@ export function MandalaSpell() {
           const chest = e.pos.clone().setY(e.pos.y + e.def.height * 0.5);
           if (chest.distanceTo(c.center) < RADIUS + e.def.radius) {
             c.hit.add(e.id);
-            EnemyManager.damage(e.id, { amount: 32, type: 'force', source: 'mandala', direction: c.vel.clone().normalize(), knockback: 9, stagger: 1.2, tags: ['mandala'] });
+            EnemyManager.damage(e.id, { amount: 32 * masteryBonus('CAST_MANDALA').damageScale, type: 'force', source: 'mandala', direction: c.vel.clone().normalize(), knockback: 9, stagger: 1.2, tags: ['mandala'] });
             sparkBurst(chest, '#ffc061', 40, 6);
             useProgress.getState().award('CAST_MANDALA', 3);
           }

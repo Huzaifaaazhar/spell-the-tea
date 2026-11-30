@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem, type SpellInstance } from '../SpellSystem';
 import { useSpell, palm, aimRay } from './common';
 import { Ribbon } from '../../vfx/Ribbon';
@@ -60,10 +61,11 @@ export function WhipSpell() {
       inst.t += dt;
       const extend = Math.min(1, inst.t / 0.16);
       const retract = inst.t > 0.5 ? Math.max(0, 1 - (inst.t - 0.5) / 0.3) : 1;
-      const reach = LENGTH * extend * retract;
+      const len = LENGTH + masteryBonus('CAST_WHIP').rangeAdd;
+      const reach = len * extend * retract;
       const root = palm('right');
       // The tip chases the crosshair, so moving the mouse/hand sweeps the lash.
-      const aim = aimRay(world, rapier, LENGTH);
+      const aim = aimRay(world, rapier, len);
       tmp.target.copy(root).add(aim.point.clone().sub(root).normalize().multiplyScalar(Math.min(reach, aim.distance + 0.3)));
       const seg = Math.max(0.02, reach / (NODES - 1));
       // Verlet with a driven tip.
@@ -108,7 +110,7 @@ export function WhipSpell() {
           if (h && !inst.hit.has(h.enemy.id)) {
             inst.hit.add(h.enemy.id);
             const dir = h.enemy.pos.clone().sub(playerState.position).setY(0).normalize();
-            EnemyManager.damage(h.enemy.id, { amount: 16, type: 'force', source: 'whip', direction: dir, knockback: 3, stagger: 1, tags: ['whip'] });
+            EnemyManager.damage(h.enemy.id, { amount: 16 * masteryBonus('CAST_WHIP').damageScale, type: 'force', source: 'whip', direction: dir, knockback: 3, stagger: 1, tags: ['whip'] });
             if (EnemyManager.disruptShield(h.enemy.id, 3000)) useCombat.getState().notify({ kind: 'hint', title: 'Shield pulled aside — strike now' }, 2500);
             sparkBurst(inst.nodes[i], '#ffb347', 25, 5);
             AudioManager.impact(inst.nodes[i], 'magic');

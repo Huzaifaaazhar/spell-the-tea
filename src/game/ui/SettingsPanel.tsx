@@ -46,8 +46,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <SettingRow label="Head bob" help="A very small bounce while walking.">
         <Switch label="Head bob" checked={s.headBob} onChange={(v) => s.set('headBob', v)} />
       </SettingRow>
+      <SettingRow label="Movement speed" htmlFor="move" help="Slower movement can help with motion sensitivity.">
+        <Slider id="move" value={s.moveSpeed} min={0.6} max={1.3} step={0.05} onChange={(v) => s.set('moveSpeed', v)} format={(v) => `${Math.round(v * 100)}%`} />
+      </SettingRow>
 
       <h3 className="section-title">Spellcasting</h3>
+      <p className="camera-note" data-testid="camera-note">
+        <strong>About the camera.</strong> Gesture casting uses your webcam to find your hands. Frames are analysed on this device and are never recorded, stored or sent anywhere; only your calibration
+        settings are saved. Turn it off at any time below. Everything can be played with the keyboard and mouse.
+      </p>
       <SettingRow label="Cast spells with hand gestures" help="Turns on your webcam. Number keys 1–5 and the mouse always work too.">
         <Switch
           label="Cast spells with hand gestures"
@@ -60,6 +67,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       </SettingRow>
       <SettingRow label="Gesture preview" help="Show which spell you are forming without casting it (T).">
         <Switch label="Gesture preview" checked={s.gesturePreview} onChange={(v) => s.set('gesturePreview', v)} />
+      </SettingRow>
+      <SettingRow label="Gesture sensitivity" htmlFor="gsens" help="Higher accepts looser gestures; lower avoids accidental casts. Per-gesture strictness is in calibration.">
+        <Slider id="gsens" value={s.gestureSensitivity} min={0.7} max={1.4} step={0.05} onChange={(v) => s.set('gestureSensitivity', v)} format={(v) => (v > 1.02 ? `Forgiving ${v.toFixed(2)}` : v < 0.98 ? `Strict ${v.toFixed(2)}` : 'Balanced')} />
+      </SettingRow>
+      <SettingRow label="Keyboard spell controls" help="Number keys and mouse buttons cast spells. Turn off to cast with gestures only.">
+        <Switch label="Keyboard spell controls" checked={s.keyboardSpells} onChange={(v) => s.set('keyboardSpells', v)} />
       </SettingRow>
       <SettingRow label="Mirror my fingers" help="In-game hands copy your tracked finger positions.">
         <Switch label="Mirror my fingers" checked={s.mirrorHands} onChange={(v) => s.set('mirrorHands', v)} />
@@ -104,8 +117,28 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       </SettingRow>
 
       <h3 className="section-title">Sound</h3>
-      <SettingRow label="Volume" htmlFor="vol">
+      <SettingRow label="Master volume" htmlFor="vol">
         <Slider id="vol" value={s.masterVolume} min={0} max={1} step={0.01} onChange={(v) => s.set('masterVolume', v)} format={(v) => `${Math.round(v * 100)}%`} />
+      </SettingRow>
+      {(
+        [
+          ['musicVolume', 'Music'],
+          ['sfxVolume', 'Spells and effects'],
+          ['ambienceVolume', 'Ambience'],
+          ['voiceVolume', 'Voices'],
+        ] as const
+      ).map(([k, label]) => (
+        <SettingRow key={k} label={label} htmlFor={k}>
+          <Slider id={k} value={s[k]} min={0} max={1} step={0.01} onChange={(v) => s.set(k, v)} format={(v) => `${Math.round(v * 100)}%`} />
+        </SettingRow>
+      ))}
+
+      <h3 className="section-title">Story and text</h3>
+      <SettingRow label="Skip cinematics I have seen" help="Story scenes always play the first time; this skips repeats. Any scene can be skipped by holding E.">
+        <Switch label="Skip cinematics I have seen" checked={s.skipSeenCinematics} onChange={(v) => s.set('skipSeenCinematics', v)} />
+      </SettingRow>
+      <SettingRow label="Text size" htmlFor="tscale" help="Subtitles, objectives and dialogue.">
+        <Slider id="tscale" value={s.textScale} min={0.85} max={1.4} step={0.05} onChange={(v) => s.set('textScale', v)} format={(v) => `${Math.round(v * 100)}%`} />
       </SettingRow>
 
       <h3 className="section-title">Developer</h3>

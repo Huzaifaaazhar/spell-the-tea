@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { useCampaign } from '../campaign/campaignStore';
+import { missionById } from '../campaign/missions';
+import { activeObjectives } from '../campaign/missionLogic';
+import { useTraining, challengeById, RANK_LABELS } from '../training/challenges';
+import { useRegion } from '../regions/regions';
+import { getSettings } from '../state/settingsStore';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useGame } from '../state/gameStore';
 import { useSettings } from '../state/settingsStore';
@@ -52,7 +59,7 @@ function RoomBanner() {
   }, [room]);
   const roomDef = ROOMS.find((r) => r.id === shown);
   const region = shown && shown in REGION_INFO ? REGION_INFO[shown as keyof typeof REGION_INFO] : null;
-  const def = roomDef ?? (region ? { id: region.id, name: region.name, ambience: 'Islands of stone adrift in the space between worlds.' } : undefined);
+  const def = roomDef ?? (region ? { id: region.id, name: region.name, ambience: region.tagline } : undefined);
   return (
     <AnimatePresence mode="wait">
       {def && (
@@ -153,6 +160,8 @@ function SpellBar() {
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   const bar = useRef<HTMLDivElement>(null);
   const xp = useProgress((s) => s.xp);
+  const unlocked = useCampaign((s) => s.data.unlockedSpells);
+  const free = useCampaign((s) => s.freePlay);
   const lastActivity = useRef(performance.now());
   useEffect(() => {
     const off = SpellSystem.subscribe(() => (lastActivity.current = performance.now()));
@@ -182,7 +191,7 @@ function SpellBar() {
       {SPELL_COMMANDS.map((type, i) => {
         const lvl = masteryLevel(xp[type] ?? 0);
         return (
-          <div key={type} className="cooldown" ref={(el) => void (refs.current[i] = el)} title={`${SPELL_INFO[type].name} (${SPELL_INFO[type].key}) — mastery ${lvl}`}>
+          <div key={type} className={`cooldown${free || unlocked.includes(type) ? '' : ' locked'}`} ref={(el) => void (refs.current[i] = el)} title={`${SPELL_INFO[type].name} (${SPELL_INFO[type].key}) — mastery ${lvl}`}>
             <span>{SPELL_INFO[type].key}</span>
             <i className="pips" style={{ ['--lvl' as string]: lvl }} />
           </div>
@@ -359,10 +368,148 @@ function DebugOverlay() {
   return <div className="debug-overlay" ref={ref} data-testid="debug-overlay" />;
 }
 
+/** The tracked mission's current objectives (top left). Dims when nothing changes. */
+function ObjectiveTracker() {
+  const data = useCampaign((s) => s.data);
+  const def = data.tracked ? missionById(data.tracked) : null;
+  const st = def ? data.missions[def.id] : null;
+  const objs = def && st ? activeObjectives(def, st).slice(0, 3) : [];
+  const sig = objs.map((o) => `${o.id}:${st?.objectives[o.id]?.progress}`).join('|') + (def?.id ?? '');
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => {
+    setFresh(true);
+    const t = window.setTimeout(() => setFresh(false), 9000);
+    return () => window.clearTimeout(t);
+  }, [sig]);
+  if (!def || !st || !objs.length) return null;
+  return (
+    <div className={`objectives${fresh ? ' fresh' : ''}`} data-testid="objectives">
+      <p className="objectives-title">{def.title}</p>
+      <ul>
+        {objs.map((o) => {
+          const os = st.objectives[o.id];
+          return (
+            <li key={o.id} className={o.optional ? 'optional' : ''} data-testid={`objective-${o.id}`}>
+              {o.text}
+              {o.count && o.count > 1 ? <span className="count"> {os?.progress ?? 0}/{o.count}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+      {fresh && objs[0].hint && <p className="objectives-hint">{objs[0].hint}</p>}
+      <p className="objectives-keys">
+        <Kbd>J</Kbd> journal <Kbd>M</Kbd> map
+      </p>
+    </div>
+  );
+}
+
+const tmpDir = new THREE.Vector3();
+/** A small waypoint for the nearest marked objective in this region (screen-space, clamped to the edges). */
+function ObjectiveMarker() {
+  const el = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const cam = new THREE.PerspectiveCamera();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const node = el.current;
+      if (!node) return;
+      const data = useCampaign.getState().data;
+      const def = data.tracked ? missionById(data.tracked) : null;
+      const st = def ? data.missions[def.id] : null;
+      const region = useRegion.getState().current;
+      const target = def && st ? activeObjectives(def, st).find((o) => o.marker && o.marker.region === region && !o.optional) : null;
+      if (!target?.marker) {
+        node.style.opacity = '0';
+        return;
+      }
+      const p = tmpDir.set(...target.marker.position);
+      const dist = p.distanceTo(playerState.eye);
+      if (dist < 2.5) {
+        node.style.opacity = '0';
+        return;
+      }
+      cam.fov = getSettings().fov;
+      cam.aspect = window.innerWidth / window.innerHeight;
+      cam.position.copy(playerState.eye);
+      cam.rotation.set(playerState.pitch, playerState.yaw, 0, 'YXZ');
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      const v = p.clone().project(cam);
+      const behind = v.z > 1;
+      let x = behind ? -v.x : v.x;
+      let y = behind ? -v.y : v.y;
+      const edge = 0.88;
+      const off = Math.abs(x) > edge || Math.abs(y) > edge || behind;
+      if (off) {
+        const k = edge / Math.max(Math.abs(x), Math.abs(y), 1e-3);
+        x *= k;
+        y *= k;
+      }
+      node.style.opacity = '1';
+      node.style.transform = `translate(${((x + 1) / 2) * window.innerWidth}px, ${((1 - y) / 2) * window.innerHeight}px)`;
+      node.classList.toggle('edge', off);
+      if (label.current) label.current.textContent = `${Math.round(dist)} m`;
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div className="waypoint" ref={el} aria-hidden="true">
+      <i />
+      <span ref={label} />
+    </div>
+  );
+}
+
+/** Training trial progress and results. */
+function TrainingPanel() {
+  const run = useTraining((s) => s.run);
+  const result = useTraining((s) => s.result);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!run) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 250);
+    return () => window.clearInterval(id);
+  }, [run]);
+  const def = run ? challengeById(run.id) : result ? challengeById(result.id) : null;
+  if (!def) return null;
+  if (run) {
+    const left = Math.max(0, def.duration - (performance.now() - run.startedAt) / 1000);
+    return (
+      <div className="training-panel" data-testid="training-panel">
+        <p className="training-title">{def.title}</p>
+        <p className="training-step">{run.step}</p>
+        <div className="training-time">
+          <i style={{ width: `${(left / def.duration) * 100}%` }} />
+        </div>
+        <p className="training-score">
+          {def.unit === 'seconds left' ? `${run.done}/${run.needed}` : `${run.score} ${def.unit}`} · {Math.ceil(left)} s
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className={`training-result r${result!.rank}`} data-testid="training-result">
+      <p className="training-title">{def.title}</p>
+      <h3>{RANK_LABELS[result!.rank]}</h3>
+      <p>
+        {def.unit === 'seconds left' ? (result!.rank ? `Finished with ${result!.score} s to spare` : 'Not finished in time') : `${result!.score} ${def.unit}`}
+      </p>
+      <p className="training-feedback">{result!.feedback}</p>
+    </div>
+  );
+}
+
 export function HUD() {
   return (
     <div className="hud" data-testid="hud">
       <Crosshair />
+      <ObjectiveTracker />
+      <ObjectiveMarker />
+      <TrainingPanel />
       <Prompt />
       <RoomBanner />
       <SpellIndicator />

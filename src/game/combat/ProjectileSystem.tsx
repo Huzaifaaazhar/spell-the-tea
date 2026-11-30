@@ -119,7 +119,7 @@ export function ProjectileSystem() {
           const [d, t] = segmentDistance(from, to, c, c);
           if (d < m.radius + p.radius) {
             consider(t, () => {
-              m.onHit?.({ source: p.source, damage: p.damage, type: p.type, point: c, direction: dir.clone() });
+              m.onHit?.({ source: p.source, damage: p.damage, type: p.type, point: c, direction: dir.clone(), tags: [...p.tags] });
               impact(p, from.clone().lerp(to, t), dir.clone().negate(), 'object');
             });
           }
@@ -132,7 +132,7 @@ export function ProjectileSystem() {
           const point = from.clone().addScaledVector(dir, ray.timeOfImpact);
           const obj = worldObjects.fromCollider(ray.collider);
           if (obj) {
-            obj.onHit?.({ source: p.source, damage: p.damage, type: p.type, point, direction: dir.clone(), impulse: p.tags.has('heavy') ? 8 : 3 });
+            obj.onHit?.({ source: p.source, damage: p.damage, type: p.type, point, direction: dir.clone(), impulse: p.tags.has('heavy') ? 8 : 3, tags: [...p.tags] });
             impact(p, point, dir.clone().negate(), 'object');
           } else impact(p, point.addScaledVector(dir, -0.05), dir.clone().negate(), 'world');
         });

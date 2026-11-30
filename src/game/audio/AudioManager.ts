@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { useSettings } from '../state/settingsStore';
+import { Music } from './Music';
+import { Ambience } from './Ambience';
 
 /**
  * Procedural Web Audio: every sound is synthesised (no audio files).
@@ -15,10 +17,21 @@ interface Loop {
   setPosition?: (p: THREE.Vector3) => void;
 }
 
+export type MusicTrack = 'title' | 'sanctum' | 'city' | 'mystic' | 'dark' | 'fractured' | 'boss' | 'ending' | 'none';
+export type AmbienceKind = 'sanctum' | 'city' | 'mystic' | 'dark' | 'fractured' | 'none';
+
 class AudioManagerImpl {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private ambience: { gain: GainNode; nodes: AudioScheduledSourceNode[] } | null = null;
+  /** Mixer buses (each with its own volume setting). */
+  private sfx: GainNode | null = null;
+  musicBus: GainNode | null = null;
+  ambienceBus: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
+  private music: Music | null = null;
+  private amb: Ambience | null = null;
+  private wantTrack: MusicTrack = 'none';
+  private wantAmb: AmbienceKind = 'none';
   private noise: AudioBuffer | null = null;
   private listener = { pos: new THREE.Vector3(), right: new THREE.Vector3(1, 0, 0) };
   private lastPlay = new Map<string, number>();
@@ -41,13 +54,50 @@ class AudioManagerImpl {
     comp.threshold.value = -14;
     comp.ratio.value = 4;
     this.master.connect(comp).connect(this.ctx.destination);
+    const bus = (v: number) => {
+      const g = this.ctx!.createGain();
+      g.gain.value = v;
+      g.connect(this.master!);
+      return g;
+    };
+    const st = useSettings.getState();
+    this.sfx = bus(st.sfxVolume);
+    this.musicBus = bus(st.musicVolume * 0.55);
+    this.ambienceBus = bus(st.ambienceVolume);
+    this.voiceBus = bus(st.voiceVolume);
     useSettings.subscribe((s) => {
-      if (this.master && this.ctx) this.master.gain.setTargetAtTime(s.masterVolume, this.ctx.currentTime, 0.05);
+      if (!this.master || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      this.master.gain.setTargetAtTime(s.masterVolume, t, 0.05);
+      this.sfx?.gain.setTargetAtTime(s.sfxVolume, t, 0.05);
+      this.musicBus?.gain.setTargetAtTime(s.musicVolume * 0.55, t, 0.05);
+      this.ambienceBus?.gain.setTargetAtTime(s.ambienceVolume, t, 0.05);
+      this.voiceBus?.gain.setTargetAtTime(s.voiceVolume, t, 0.05);
     });
     const len = this.ctx.sampleRate * 2;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.music = new Music(this.ctx, this.musicBus, this.noise);
+    this.amb = new Ambience(this.ctx, this.ambienceBus, this.noise);
+    // Apply anything requested before the context existed.
+    this.setMusic(this.wantTrack);
+    this.setAmbience(this.wantAmb);
+  }
+
+  /** Crossfades to a music track (procedural, generated live). */
+  setMusic(track: MusicTrack) {
+    this.wantTrack = track;
+    this.music?.play(track);
+  }
+
+  get musicTrack() {
+    return this.wantTrack;
+  }
+
+  setAmbience(kind: AmbienceKind) {
+    this.wantAmb = kind;
+    this.amb?.play(kind);
   }
 
   /** Called each frame with the camera pose. */
@@ -69,11 +119,12 @@ class AudioManagerImpl {
       pan = THREE.MathUtils.clamp(rel.normalize().dot(this.listener.right), -0.85, 0.85);
     }
     g.gain.value = vol;
+    const dest = this.sfx ?? this.master;
     if (pan !== 0 && this.ctx.createStereoPanner) {
       const p = this.ctx.createStereoPanner();
       p.pan.value = pan;
-      g.connect(p).connect(this.master);
-    } else g.connect(this.master);
+      g.connect(p).connect(dest);
+    } else g.connect(dest);
     return g;
   }
 
@@ -123,61 +174,13 @@ class AudioManagerImpl {
   }
 
   // ---------------------------------------------------------------- ambience
+  /** Legacy entry point: region ambience is chosen by the story layer now. */
   startAmbience() {
-    if (!this.ctx || !this.master || this.ambience) return;
-    const ctx = this.ctx;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    gain.gain.linearRampToValueAtTime(0.1, ctx.currentTime + 3);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 520;
-    filter.connect(gain);
-    gain.connect(this.master);
-    const nodes: AudioScheduledSourceNode[] = [];
-    for (const [f, d] of [
-      [55, 0],
-      [82.4, 4],
-      [110, -6],
-      [164.8, 3],
-    ]) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = f;
-      o.detune.value = d;
-      const g = ctx.createGain();
-      g.gain.value = 0.18;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 0.05 + Math.random() * 0.1;
-      const lfoGain = ctx.createGain();
-      lfoGain.gain.value = 0.08;
-      lfo.connect(lfoGain).connect(g.gain);
-      o.connect(g).connect(filter);
-      o.start();
-      lfo.start();
-      nodes.push(o, lfo);
-    }
-    const air = ctx.createBufferSource();
-    air.buffer = this.noise;
-    air.loop = true;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 900;
-    bp.Q.value = 0.4;
-    const ag = ctx.createGain();
-    ag.gain.value = 0.05;
-    air.connect(bp).connect(ag).connect(gain);
-    air.start();
-    nodes.push(air);
-    this.ambience = { gain, nodes };
+    if (this.wantAmb === 'none') this.setAmbience('sanctum');
   }
 
   stopAmbience() {
-    if (!this.ctx || !this.ambience) return;
-    const { gain, nodes } = this.ambience;
-    gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
-    window.setTimeout(() => nodes.forEach((n) => n.stop()), 1500);
-    this.ambience = null;
+    this.setAmbience('none');
   }
 
   // ---------------------------------------------------------------- player
@@ -449,6 +452,80 @@ class AudioManagerImpl {
       return;
     }
     this.tone(d, { type: 'triangle', f0: kind === 'hover' ? 880 : kind === 'select' ? 660 : 440, f1: kind === 'select' ? 990 : undefined, dur: 0.16, peak: kind === 'hover' ? 0.025 : 0.06 });
+  }
+
+  /** One syllable of a character's dialogue murmur. */
+  voice(pitch: number) {
+    if (!this.ctx || !this.voiceBus || !this.throttle('voice', 55)) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const f = pitch * (0.85 + Math.random() * 0.35);
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(f * (0.9 + Math.random() * 0.25), t + 0.08);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700 + Math.random() * 900; // vowel-ish formant
+    bp.Q.value = 2;
+    const g = ctx.createGain();
+    this.env(g, t, 0.09, 0.012, 0.09);
+    o.connect(bp).connect(g).connect(this.voiceBus);
+    o.start(t);
+    o.stop(t + 0.14);
+  }
+
+  door() {
+    const d = this.out(null, 1);
+    if (!d) return;
+    this.hiss(d, { type: 'lowpass', f0: 300, f1: 120, dur: 0.7, peak: 0.3, attack: 0.05 });
+    this.tone(d, { f0: 90, f1: 60, dur: 0.6, peak: 0.12, t: 0.15 });
+  }
+
+  portalTravel(at?: Vec) {
+    const d = this.out(null, 1);
+    if (!d) return;
+    this.hiss(d, { type: 'bandpass', f0: 300, f1: 3000, q: 1.5, dur: 0.5, peak: 0.35, attack: 0.05 });
+    this.tone(d, { type: 'sawtooth', f0: 110, f1: 440, dur: 0.45, peak: 0.08 });
+    this.portalOpen(at);
+  }
+
+  /** Short musical cues for story moments. */
+  stinger(kind: 'objective' | 'mission' | 'chapter' | 'spell' | 'relic' | 'rank' | 'fail' | 'boss') {
+    if (!this.ctx || !this.musicBus) return;
+    const d = this.out(null, 1);
+    if (!d) return;
+    const chord = (fs: number[], dur: number, peak: number, type: OscillatorType = 'triangle', gap = 0.07) => fs.forEach((f, i) => this.tone(d, { type, f0: f, dur, peak, t: i * gap, attack: 0.02 }));
+    switch (kind) {
+      case 'objective':
+        chord([659.3, 987.8], 0.6, 0.05, 'sine', 0.08);
+        break;
+      case 'mission':
+        chord([392, 493.9, 587.3, 784], 1.8, 0.06, 'triangle', 0.12);
+        this.tone(d, { f0: 98, dur: 2.2, peak: 0.12, attack: 0.05 });
+        break;
+      case 'chapter':
+        chord([146.8, 220, 293.7, 440, 587.3], 3.5, 0.06, 'sawtooth', 0.2);
+        this.hiss(d, { type: 'lowpass', f0: 200, f1: 1200, dur: 3, peak: 0.08, attack: 1 });
+        break;
+      case 'spell':
+        chord([523.3, 659.3, 784, 1046.5, 1318.5, 1568], 1.4, 0.05, 'sine', 0.05);
+        break;
+      case 'relic':
+        chord([784, 1046.5, 1568], 1.1, 0.05, 'sine', 0.09);
+        break;
+      case 'rank':
+        chord([392, 523.3, 659.3, 784, 1046.5], 2.4, 0.06, 'triangle', 0.1);
+        break;
+      case 'fail':
+        chord([311.1, 233.1], 0.9, 0.07, 'sawtooth', 0.15);
+        break;
+      case 'boss':
+        this.tone(d, { type: 'sawtooth', f0: 55, f1: 41, dur: 2.5, peak: 0.2, attack: 0.05 });
+        this.hiss(d, { type: 'lowpass', f0: 1200, f1: 80, dur: 2.0, peak: 0.3 });
+        chord([146.8, 155.6], 2.0, 0.07, 'sawtooth', 0);
+        break;
+    }
   }
 
   gong() {

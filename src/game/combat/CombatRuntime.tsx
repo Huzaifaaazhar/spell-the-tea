@@ -13,6 +13,8 @@ import { AudioManager } from '../audio/AudioManager';
 import { playerState } from '../player/playerState';
 import { sparkBurst, runeRing } from '../vfx/emitters';
 import { useProgress } from '../state/progressStore';
+import { seamState } from '../enemies/seamState';
+import { Projectiles } from './projectiles';
 
 /** Shared AI context, rebuilt once per frame and read by every enemy. */
 export const aiContext: AIContext = {
@@ -25,6 +27,12 @@ export const aiContext: AIContext = {
   throwRock: enemyActions.throwRock,
   slam: enemyActions.slam,
   summon: enemyActions.summon,
+  volley: enemyActions.volley,
+  chargeHit: enemyActions.chargeHit,
+  pulse: enemyActions.pulse,
+  blink: enemyActions.blink,
+  summonType: enemyActions.summonType,
+  anchors: () => seamState.anchors.map((a) => new THREE.Vector3(...a)),
   others: [],
 };
 
@@ -59,6 +67,14 @@ export function CombatRuntime() {
           }
           break;
         case 'shieldBlock':
+          if (ev.tags?.includes('reflect')) {
+            // The Seamwright's ward turns the attack back on you.
+            const from = chest.clone();
+            const vel = playerState.eye.clone().sub(from).normalize().multiplyScalar(13);
+            Projectiles.spawn({ owner: 'enemy', source: 'reflected', shooter: e.id, pos: from, vel, radius: 0.25, damage: 12, type: 'eldritch', color: '#7fd8ff', size: 0.5, life: 4 });
+            useCombat.getState().notify({ kind: 'hint', title: 'The ward reflects your bolt', body: 'Charge a bolt with your shield first, or hurl something at him.' }, 4500);
+          }
+          if (ev.tags?.includes('barrier')) useCombat.getState().notify({ kind: 'hint', title: 'The seam barrier holds', body: 'Destroy the three pylons that anchor it.' }, 4500);
           AudioManager.impact(chest, 'shield');
           sparkBurst(chest.add(new THREE.Vector3(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(e.def.radius + 0.3)), ENEMY_COLOR, 24, 4);
           break;

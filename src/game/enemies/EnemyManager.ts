@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { resolveDamage, type DamageEvent } from '../combat/damage';
 import { ARCHETYPES, type Archetype, type ArchetypeDef } from './archetypes';
+import { seamState } from './seamState';
 
 export type AIState = 'idle' | 'chase' | 'strafe' | 'windup' | 'attack' | 'recover' | 'cast' | 'stagger' | 'restrained' | 'dead';
 
@@ -28,6 +29,8 @@ export interface EnemyState {
   /** Free-form AI memory. */
   ai: Record<string, number>;
   spawnPos: THREE.Vector3;
+  /** Scripted goal: hunt this point instead of the player (e.g. a door to protect). */
+  goal: THREE.Vector3 | null;
 }
 
 export type EnemyEventType = 'spawn' | 'hit' | 'death' | 'stagger' | 'restrained' | 'shieldBlock' | 'phase' | 'remove';
@@ -131,6 +134,7 @@ class EnemyManagerImpl {
       boss: !!opts.boss,
       ai: {},
       spawnPos: pos.clone(),
+      goal: null,
     };
     this.enemies.set(e.id, e);
     this.emit({ type: 'spawn', enemy: e });
@@ -184,6 +188,28 @@ class EnemyManagerImpl {
     }
     if (e.slowUntil > now) mult *= 1.15;
 
+    // ---- Boss rules: each needs more than plain bolts.
+    if (e.archetype === 'behemoth') {
+      // Armoured hide, except while stunned (after charging into something solid).
+      const stunned = (e.ai.stunUntil ?? 0) > now;
+      if (stunned) mult *= 2;
+      else if (!tags.some((t) => t === 'thrown' || t === 'shatter' || t === 'pierce')) mult *= 0.4;
+    }
+    if (e.archetype === 'seamwright') {
+      if (e.phase === 0 && seamState.pylons > 0) {
+        // Stage one: the pylon barrier turns everything aside.
+        e.hitFlash = 0.3;
+        this.emit({ type: 'shieldBlock', enemy: e, amount: 0, damage: ev, tags: [...tags, 'barrier'] });
+        return 0;
+      }
+      if (e.phase === 1 && !this.isRestrained(e, now)) mult *= 0.3;
+      if (e.phase === 2 && !tags.some((t) => t === 'pierce' || t === 'thrown' || t === 'shatter' || t === 'temporal')) {
+        // Stage three: the ward reflects unpierced attacks.
+        this.emit({ type: 'shieldBlock', enemy: e, amount: 0, damage: ev, tags: [...tags, 'reflect'] });
+        return 0;
+      }
+    }
+
     // A warden's shield turns aside frontal hits unless pierced.
     if (this.isShieldUp(e, now) && ev.direction && !tags.includes('pierce')) {
       const fwd = new THREE.Vector3(Math.sin(e.yaw), 0, Math.cos(e.yaw));
@@ -235,7 +261,7 @@ class EnemyManagerImpl {
     const e = this.enemies.get(id);
     if (!e || e.state === 'dead') return false;
     const now = this.now();
-    const dur = e.archetype === 'warden' ? ms * 0.6 : ms;
+    const dur = e.archetype === 'warden' ? ms * 0.6 : e.archetype === 'behemoth' ? ms * 0.5 : e.archetype === 'seamwright' ? ms * 0.7 : ms;
     e.restrainedUntil = now + dur;
     if (e.archetype === 'warden') e.shieldDownUntil = Math.max(e.shieldDownUntil, now + dur + 1500);
     e.state = 'restrained';

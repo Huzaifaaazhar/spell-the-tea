@@ -22,6 +22,20 @@ export interface Settings {
   /** Recognise gestures and show them without casting. */
   gesturePreview: boolean;
   cameraShake: boolean;
+  /** Movement speed multiplier (accessibility). */
+  moveSpeed: number;
+  musicVolume: number;
+  sfxVolume: number;
+  ambienceVolume: number;
+  voiceVolume: number;
+  /** Global gesture sensitivity: <1 stricter, >1 more forgiving. */
+  gestureSensitivity: number;
+  /** Number keys / mouse buttons cast spells. */
+  keyboardSpells: boolean;
+  /** Skip story cinematics automatically after the first viewing. */
+  skipSeenCinematics: boolean;
+  /** Subtitles and objective text size. */
+  textScale: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -41,6 +55,15 @@ export const DEFAULT_SETTINGS: Settings = {
   twoHandedSpells: true,
   gesturePreview: false,
   cameraShake: true,
+  moveSpeed: 1,
+  musicVolume: 0.6,
+  sfxVolume: 0.9,
+  ambienceVolume: 0.7,
+  voiceVolume: 0.8,
+  gestureSensitivity: 1,
+  keyboardSpells: true,
+  skipSeenCinematics: false,
+  textScale: 1,
 };
 
 interface SettingsState extends Settings {

@@ -5,7 +5,7 @@ import { getSettings } from '../state/settingsStore';
 import { isGameplayActive } from '../state/gameStore';
 import { useGestureStatus } from '../state/gestureStore';
 import { GestureRecognizer, type RecognizerSnapshot } from './GestureRecognizer';
-import { DEFAULT_PROFILE, loadProfile, saveProfile, type CalibrationProfile } from './calibration';
+import { DEFAULT_PROFILE, gestureTuning, loadProfile, saveProfile, type CalibrationProfile } from './calibration';
 import type { GestureEvent } from './types';
 
 type EventListener = (e: GestureEvent) => void;
@@ -55,6 +55,7 @@ class GestureEngineImpl {
   private onFrame = (frame: HandFrame) => {
     const settings = getSettings();
     this.recognizer.options.twoHanded = settings.twoHandedSpells;
+    gestureTuning.sensitivity = settings.gestureSensitivity;
     const events = this.recognizer.process(frame);
     const snap = this.recognizer.snapshot;
     const castEnabled = !this.testMode && !settings.gesturePreview && settings.gestureCasting && isGameplayActive();

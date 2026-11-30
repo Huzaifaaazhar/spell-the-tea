@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { EnemyManager, segmentDistance } from '../../src/game/enemies/EnemyManager';
+import { EnemyManager, segmentDistance, type EnemyState } from '../../src/game/enemies/EnemyManager';
 import { updateAI, type AIContext } from '../../src/game/enemies/ai';
 import { TimeHistory } from '../../src/game/world/objects/TimeHistory';
 import { resolveDamage } from '../../src/game/combat/damage';
@@ -28,6 +28,20 @@ function ctx(over: Partial<AIContext> = {}): AIContext & { melees: number; orbs:
       c.slams++;
     },
     summon() {},
+    volley() {
+      c.orbs++;
+    },
+    chargeHit() {
+      c.melees++;
+    },
+    pulse() {
+      c.slams++;
+    },
+    blink(e: EnemyState, to: THREE.Vector3) {
+      e.pos.copy(to);
+    },
+    summonType() {},
+    anchors: () => [],
     others: [],
     ...over,
   };

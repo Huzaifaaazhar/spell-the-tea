@@ -12,7 +12,7 @@ export const WALL_THICKNESS = 0.25;
 export const PLAYER_HEIGHT = 1.8;
 export const PLAYER_RADIUS = 0.32;
 
-export type RoomId = 'foyer' | 'hall' | 'library' | 'training' | 'corridor' | 'portal' | 'relics';
+export type RoomId = 'foyer' | 'hall' | 'library' | 'training' | 'corridor' | 'portal' | 'relics' | 'archive';
 export type Surface = 'stone' | 'marble' | 'wood' | 'parquet' | 'damask' | 'plaster' | 'darkStone' | 'panel';
 
 export interface RoomDef {
@@ -87,7 +87,7 @@ export const ROOMS: RoomDef[] = [
     floor: 'stone',
     wall: 'darkStone',
     ceiling: 'darkStone',
-    visibleFrom: ['hall', 'portal'],
+    visibleFrom: ['hall', 'portal', 'archive'],
     wainscot: false,
     ambience: 'The air grows warmer, and smells faintly of ozone.',
   },
@@ -115,6 +115,19 @@ export const ROOMS: RoomDef[] = [
     wainscot: true,
     ambience: 'Dangerous things, resting behind glass and wards.',
   },
+  {
+    // Hidden beneath the hall of relics, behind a panel in the north corridor.
+    id: 'archive',
+    name: 'The hidden archive',
+    min: [-8, 0, -20],
+    max: [-2.2, 4.6, -8],
+    floor: 'parquet',
+    wall: 'darkStone',
+    ceiling: 'darkStone',
+    visibleFrom: ['corridor'],
+    wainscot: false,
+    ambience: 'Records the Sanctum would rather nobody read.',
+  },
 ];
 
 export type WallSide = 'north' | 'south' | 'west' | 'east';
@@ -141,6 +154,7 @@ export const DOORWAYS: DoorwayDef[] = [
   { id: 'hall-corridor', rooms: ['hall', 'corridor'], plane: 'z', at: -8, center: 0, width: 3, bottom: 0, height: 3.6, arch: true },
   { id: 'hall-relics', rooms: ['hall', 'relics'], plane: 'z', at: -8, center: 0, width: 3, bottom: 5, height: 3.4, arch: true },
   { id: 'corridor-portal', rooms: ['corridor', 'portal'], plane: 'z', at: -20, center: 0, width: 3, bottom: 0, height: 3.6, arch: true },
+  { id: 'corridor-archive', rooms: ['corridor', 'archive'], plane: 'x', at: -2.2, center: -14, width: 2.0, bottom: 0, height: 2.6, arch: false },
 ];
 
 /** Circular windows cut into walls (visual only; collision stays solid). */
@@ -388,6 +402,11 @@ export const PROPS: PropDef[] = [
   { id: 'corr-sconce-4', type: 'sconce', room: 'corridor', pos: [1.93, 2.4, -17], rotY: -H },
   { id: 'corr-painting', type: 'painting', room: 'corridor', pos: [1.93, 2.3, -14], rotY: -H, variant: 2 },
 
+  // ----- Hidden archive
+  ...shelves('archive', [-7.48, -17.6], [0, 2.6], 2, H, 'archive-shelf'),
+  { id: 'archive-table', type: 'readingTable', room: 'archive', pos: [-5.2, 0, -16.4], rotY: 0 },
+  { id: 'archive-rug', type: 'rug', room: 'archive', pos: [-5, 0, -14], size: [2.4, 8], variant: 2 },
+
   // ---------------------------------------------------------------- portal chamber
   { id: 'portal-dais', type: 'dais', room: 'portal', pos: [0, 0, -31] },
   { id: 'portal-ring', type: 'portalRing', room: 'portal', pos: [0, 0.3, -32.5], interact: { verb: 'Touch', label: 'The Gate of Many Worlds', action: 'portal', loreId: 'gate' } },
@@ -430,6 +449,7 @@ export const LIGHTS: LightDef[] = [
   { id: 'l-library-2', room: 'library', pos: [-22, 4.8, 13.5], color: '#ffb066', intensity: 34, distance: 15, flicker: true },
   { id: 'l-training', room: 'training', pos: [21, 4.8, 9], color: '#ffc58a', intensity: 48, distance: 20 },
   { id: 'l-corridor', room: 'corridor', pos: [0, 3.2, -14], color: '#ff9446', intensity: 14, distance: 10, flicker: true },
+  { id: 'l-archive', room: 'archive', pos: [-5, 3.4, -14], color: '#ffb070', intensity: 10, distance: 9, flicker: true },
   { id: 'l-portal', room: 'portal', pos: [0, 3.2, -30.5], color: '#ff7a1a', intensity: 70, distance: 22, flicker: true },
   { id: 'l-relics', room: 'relics', pos: [0, 8.6, -14], color: '#ffc58a', intensity: 34, distance: 14 },
 ];

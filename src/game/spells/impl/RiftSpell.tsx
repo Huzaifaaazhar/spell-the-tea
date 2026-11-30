@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem, type SpellInstance } from '../SpellSystem';
 import { SPELL_INFO } from '../commands';
 import { useSpell, aimRay } from './common';
@@ -143,13 +144,16 @@ export function RiftSpell() {
         AudioManager.riftCollapse(r.center);
         addTrauma(0.3);
         for (const e of EnemyManager.inRadius(r.center, 5, region)) {
-          EnemyManager.damage(e.id, { amount: 20, type: 'void', source: 'rift', direction: e.pos.clone().sub(r.center).normalize(), knockback: 9, stagger: 1 });
+          EnemyManager.damage(e.id, { amount: 20 * masteryBonus('CAST_DIMENSION_RIFT').damageScale, type: 'void', source: 'rift', direction: e.pos.clone().sub(r.center).normalize(), knockback: 9, stagger: 1 });
           useProgress.getState().award('CAST_DIMENSION_RIFT', 2);
         }
         for (const o of worldObjects.all()) {
-          if (o.region !== region || !o.body?.isDynamic()) continue;
+          if (o.region !== region) continue;
           const p = o.getPosition(new THREE.Vector3());
           const d = p.distanceTo(r.center);
+          // Mechanisms (phased anchors, sealed crystals, seam pylons) feel the tear.
+          if (!o.body && o.onHit && d < PULL_RADIUS * 0.8) o.onHit({ source: 'rift', damage: 20, type: 'void', point: p.clone(), direction: p.clone().sub(r.center).normalize() });
+          if (!o.body?.isDynamic()) continue;
           if (d < 6) o.body.applyImpulse(p.sub(r.center).normalize().multiplyScalar(o.mass * 6 * (1 - d / 6)), true);
         }
         r.loop.stop();

@@ -5,6 +5,8 @@ const MOVABLE = ['movable', 'telekinetic', 'portal', 'reversible'] as const;
 
 /** Interactive physics objects in the Sanctum (furniture and training props). */
 export const SANCTUM_OBJECTS: DynamicObjectDef[] = [
+  // The codex on the library's highest shelf: moving it opens the hidden archive.
+  { id: 'archive-codex', label: 'Sealed codex', region: 'sanctum', shape: 'book', position: [-29.4, 4.21, 11.05], kinds: ['movable', 'telekinetic', 'mission'], mass: 3 },
   { id: 'lib-chair-1', label: 'Reading chair', region: 'sanctum', shape: 'chair', position: [-23.1, 0, 5.6], rotationY: H, kinds: [...MOVABLE], mass: 12 },
   { id: 'lib-chair-2', label: 'Reading chair', region: 'sanctum', shape: 'chair', position: [-20.9, 0, 7.4], rotationY: -H, kinds: [...MOVABLE], mass: 12 },
   { id: 'lib-chair-3', label: 'Reading chair', region: 'sanctum', shape: 'chair', position: [-23.1, 0, 14.4], rotationY: H, kinds: [...MOVABLE], mass: 12 },

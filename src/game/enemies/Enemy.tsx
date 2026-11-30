@@ -7,6 +7,18 @@ import { EnemyManager } from './EnemyManager';
 import { updateAI } from './ai';
 import { aiContext } from '../combat/CombatRuntime';
 import { RavagerModel, WardenModel, ZealotModel, type ModelAnim } from './EnemyModels';
+import { BehemothModel, ConstructModel, SeamwrightModel, WraithModel } from './EnemyModels2';
+import type { Archetype } from './archetypes';
+
+const MODELS: Record<Archetype, typeof RavagerModel> = {
+  ravager: RavagerModel,
+  zealot: ZealotModel,
+  warden: WardenModel,
+  construct: ConstructModel,
+  behemoth: BehemothModel,
+  wraith: WraithModel,
+  seamwright: SeamwrightModel,
+};
 import { COLLISION, QUERY } from '../physics/groups';
 import { playerState } from '../player/playerState';
 import { REGION_INFO, type RegionId } from '../regions/regions';
@@ -35,7 +47,7 @@ export function Enemy({ id }: { id: string }) {
   const barShow = useRef(0);
   const stepTimer = useRef(0);
   const half = Math.max(0.05, e.def.height / 2 - e.def.radius);
-  const hover = e.archetype === 'zealot';
+  const hover = e.archetype === 'zealot' || e.archetype === 'wraith' || e.archetype === 'seamwright';
 
   useEffect(() => {
     const c = world.createCharacterController(0.03);
@@ -58,9 +70,20 @@ export function Enemy({ id }: { id: string }) {
     if (e.state === 'dead') {
       if (e.deathT > 1.8) EnemyManager.remove(e.id);
     } else {
+      // Teleports (blinks) move the body directly.
+      if (e.ai.teleported) {
+        e.ai.teleported = 0;
+        const p = { x: e.pos.x, y: e.pos.y + half + e.def.radius + (hover ? 0.3 : 0.02), z: e.pos.z };
+        b.setTranslation(p, true);
+        b.setNextKinematicTranslation(p);
+        return;
+      }
       vy.current = hover ? 0 : Math.max(vy.current - 22 * dt, -20);
       c.computeColliderMovement(col, { x: v.x * dt, y: vy.current * dt, z: v.z * dt }, undefined, QUERY.enemy);
       const m = c.computedMovement();
+      // How much of the intended move happened (a charging Behemoth that stops short hit something).
+      const want = Math.hypot(v.x, v.z) * dt;
+      e.ai.moveRatio = want > 1e-4 ? Math.hypot(m.x, m.z) / want : 1;
       if (c.computedGrounded()) vy.current = 0;
       const t = b.translation();
       const next = { x: t.x + m.x, y: t.y + m.y, z: t.z + m.z };
@@ -75,7 +98,7 @@ export function Enemy({ id }: { id: string }) {
       visual.current.rotation.y = e.yaw;
     }
     model.current?.update(e, state.clock.elapsedTime, speed);
-    if (e.archetype === 'warden' && speed > 0.5) {
+    if ((e.archetype === 'warden' || e.archetype === 'behemoth') && speed > 0.5) {
       stepTimer.current -= dt;
       if (stepTimer.current <= 0) {
         stepTimer.current = 0.55;
@@ -102,7 +125,7 @@ export function Enemy({ id }: { id: string }) {
     void playerState;
   });
 
-  const Model = e.archetype === 'ravager' ? RavagerModel : e.archetype === 'zealot' ? ZealotModel : WardenModel;
+  const Model = MODELS[e.archetype];
   return (
     <>
       <RigidBody

@@ -11,6 +11,8 @@ export type Action =
   | 'interact'
   | 'pause'
   | 'grimoire'
+  | 'journal'
+  | 'map'
   | 'gestureTest'
   | SpellAction;
 
@@ -26,6 +28,8 @@ export const KEY_BINDINGS: Record<Action, string[]> = {
   interact: ['KeyE'],
   pause: ['Escape', 'KeyP'],
   grimoire: ['Tab', 'KeyG'],
+  journal: ['KeyJ'],
+  map: ['KeyM'],
   gestureTest: ['KeyT'],
   spell1: ['Digit1'],
   spell2: ['Digit2'],
@@ -50,6 +54,8 @@ export const ACTION_LABELS: Record<Action, string> = {
   interact: 'Interact',
   pause: 'Pause',
   grimoire: 'Spell guide',
+  journal: 'Mission journal and collection',
+  map: 'Map',
   gestureTest: 'Gesture preview mode',
   spell1: 'Eldritch Shield',
   spell2: 'Energy Blast',

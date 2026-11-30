@@ -41,16 +41,18 @@ export function watchErrors(page) {
   return errors;
 }
 
-export async function openGame(page, quality = 'low') {
-  await page.goto(`${ctx.BASE}/?testhooks`);
+export async function openGame(page, quality = 'low', query = 'testhooks&nointro') {
+  await page.goto(`${ctx.BASE}/?${query}`);
   await page.waitForSelector('[data-testid=menu-start]', { timeout: 90000 });
   await page.evaluate((q) => window.__mystic.settings.getState().set('quality', q), quality);
 }
 
-export async function startGame(page) {
+/** Starts a new game. By default every spell and region is unlocked (free play) so systems can be tested in isolation. */
+export async function startGame(page, { story = false } = {}) {
   await page.click('[data-testid=menu-start]');
   await page.waitForFunction(() => window.__mystic.game.getState().screen === 'playing');
   await page.waitForFunction(() => window.__mystic.playerState.position.z > 20, null, { timeout: 30000 });
+  if (!story) await page.evaluate(() => window.__mystic.campaignStore.getState().unlockAll());
 }
 
 export async function teleport(page, position, yaw = 0, pitch = 0) {

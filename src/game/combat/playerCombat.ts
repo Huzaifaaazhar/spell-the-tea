@@ -13,6 +13,9 @@ import { EncounterDirector } from '../enemies/EncounterDirector';
 /** Hooks other modules install (astral projection snaps back when the body is hit). */
 export const playerCombatHooks = {
   onBodyHit: null as null | (() => void),
+  /** Story checkpoint: where you come back after falling in battle (same region only). */
+  checkpoint: null as null | { region: string; position: [number, number, number]; yaw: number },
+  onDeath: null as null | ((region: string) => void),
 };
 
 export function playerCenter(out = new THREE.Vector3()) {
@@ -63,12 +66,16 @@ function die() {
   const c = useCombat.getState();
   c.set({ dead: true });
   SpellSystem.releaseAll();
-  c.notify({ kind: 'info', title: 'You are pulled back from the brink', body: 'The Proving Grounds reset around you.' }, 4000);
+  const region0 = useRegion.getState().current;
+  c.notify({ kind: 'info', title: 'You are pulled back from the brink', body: `${REGION_INFO[region0].name} settles around you. The fight can be taken up again.` }, 4000);
+  playerCombatHooks.onDeath?.(region0);
   window.setTimeout(() => {
     const region = useRegion.getState().current;
     const info = REGION_INFO[region];
+    const cp = playerCombatHooks.checkpoint;
+    const spawn = cp && cp.region === region ? cp : info.spawn;
     playerState.mode = 'physical';
-    playerState.teleport = { position: info.spawn.position, yaw: info.spawn.yaw, pitch: 0 };
+    playerState.teleport = { position: spawn.position, yaw: spawn.yaw, pitch: 0 };
     EncounterDirector.reset(region);
     useCombat.getState().set({ hp: useCombat.getState().maxHp, dead: false, lastHitAt: -1e9 });
     screenFx.damage = 0;

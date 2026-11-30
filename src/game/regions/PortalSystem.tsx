@@ -3,7 +3,11 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { PortalStore, throughPortal, type Portal } from './portals';
-import { REGION_INFO, otherRegion, useRegion, regionAt } from './regions';
+import { REGION_INFO, REGION_IDS, useRegion, regionAt, isRegionReady, type RegionId } from './regions';
+import { campaign, useCampaign } from '../campaign/campaignStore';
+import { getGame } from '../state/gameStore';
+import { masteryBonus } from '../progression/mastery';
+import { portalFx } from './portalFx';
 import { SpellSystem } from '../spells/SpellSystem';
 import { playerState } from '../player/playerState';
 import { worldObjects } from '../world/objects/registry';
@@ -18,6 +22,31 @@ import { renderHooks } from '../engine/renderHooks';
 
 /** Where the next cast portal would open (computed by the validator). */
 export const portalPlacement = { center: new THREE.Vector3(), normal: new THREE.Vector3(), valid: false, reason: '' };
+
+/** Where a Sling Ring cast from `from` leads: home to the Sanctum, or out to the attuned world. */
+export function slingDestination(from: RegionId): RegionId | null {
+  if (from !== 'sanctum') return 'sanctum';
+  const d = useCampaign.getState().data;
+  const to = d.attuned;
+  if (!to || to === 'sanctum' || !campaign.isRegionUnlocked(to)) return null;
+  return to;
+}
+
+/** The Gate of Many Worlds in the Sanctum's portal chamber. */
+export const GATE = { center: new THREE.Vector3(0, 3.3, -31.6), normal: new THREE.Vector3(0, 0, 1), radius: 2.45, floor: 0.3 };
+
+/** Opens (or re-targets) the stable portal held by the Gate. */
+export function openGatePortal(to: RegionId) {
+  for (const p of PortalStore.ofKind('gate')) PortalStore.remove(p.id);
+  const anchor = REGION_INFO[to].portalAnchor;
+  PortalStore.openPair({ region: 'sanctum', ...GATE }, { region: to, center: anchor.position, normal: anchor.normal, radius: 1.35 }, Number.POSITIVE_INFINITY, 'gate');
+  AudioManager.portalOpen(GATE.center);
+  campaign.emit({ type: 'portal', id: to });
+}
+
+export function closeGatePortal() {
+  for (const p of PortalStore.ofKind('gate')) PortalStore.close(p.id);
+}
 
 const rimVert = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const surfaceFrag = /* glsl */ `
@@ -139,7 +168,9 @@ export function PortalSystem() {
       SpellSystem.addValidator('OPEN_PORTAL', () => {
         portalPlacement.valid = false;
         if (playerState.mode === 'astral') return 'Your astral form cannot hold the sling ring';
-        if (PortalStore.all().length >= 2) return 'A portal is already open';
+        if (PortalStore.ofKind('sling').length >= 2) return 'A portal is already open';
+        const dest = slingDestination(useRegion.getState().current);
+        if (!dest) return 'The sling ring is not attuned to any world yet';
         const eye = playerState.eye.clone();
         const fwd = playerState.forward.clone().setY(0);
         if (fwd.lengthSq() < 1e-4) return 'Look ahead to open a portal';
@@ -171,15 +202,23 @@ export function PortalSystem() {
     () =>
       SpellSystem.subscribe(({ kind, spell }) => {
         if (spell.type !== 'OPEN_PORTAL') return;
+        if (kind === 'charge') {
+          // Start loading the destination while the ring is being traced.
+          const to = slingDestination(useRegion.getState().current);
+          if (to) useRegion.getState().request(to);
+        }
         if (kind === 'activate') {
           const from = useRegion.getState().current;
-          const to = otherRegion(from);
-          useRegion.getState().request(to);
+          const to = slingDestination(from);
+          if (!to) return;
           const anchor = REGION_INFO[to].portalAnchor;
-          const [a] = PortalStore.openPair({ region: from, center: portalPlacement.center, normal: portalPlacement.normal }, { region: to, center: anchor.position, normal: anchor.normal }, 22000);
+          // Mastery lengthens how long a sling-ring portal stays stable.
+          const life = 22000 + masteryBonus('OPEN_PORTAL').portalMs;
+          const [a] = PortalStore.openPair({ region: from, center: portalPlacement.center, normal: portalPlacement.normal }, { region: to, center: anchor.position, normal: anchor.normal }, life, 'sling');
           spell.data.portalId = a;
           AudioManager.portalOpen(portalPlacement.center);
           useProgress.getState().award('OPEN_PORTAL', 2);
+          campaign.emit({ type: 'portal', id: to });
         }
         if (kind === 'end' && typeof spell.data.portalId === 'string') PortalStore.close(spell.data.portalId);
       }),
@@ -193,6 +232,11 @@ export function PortalSystem() {
     for (const p of PortalStore.all()) {
       if (now > p.closesAt && !p.closing) PortalStore.close(p.id);
       p.open = p.closing ? Math.max(0, p.open - dt * 2.5) : Math.min(1, p.open + dt * 1.8);
+      // Sling portals collapse if you wander far from both ends.
+      if (p.kind === 'sling' && !p.closing && p.region === useRegion.getState().current) {
+        const link = PortalStore.get(p.linkId);
+        if (p.center.distanceTo(playerState.position) > 60 && (!link || link.region !== p.region)) PortalStore.close(p.id);
+      }
       if (p.closing && p.open <= 0) {
         AudioManager.portalClose(p.center);
         const spell = SpellSystem.all().find((s) => s.type === 'OPEN_PORTAL' && (s.data.portalId === p.id || s.data.portalId === p.linkId));
@@ -213,16 +257,24 @@ export function PortalSystem() {
       if (prev > 0 && side <= 0 && lateral < p.radius) {
         const dest = PortalStore.get(p.linkId);
         if (!dest) continue;
+        if (!isRegionReady(dest.region)) {
+          // Destination still loading: hold the traveller on this side.
+          getGame().toast('The far side is still forming…');
+          prevSide.current.set(p.id, 1);
+          continue;
+        }
         const map = throughPortal(p, dest);
-        const exit = dest.center.clone().addScaledVector(dest.normal, 1.0);
-        const feet = exit.clone().setY(dest.center.y - 1.38);
+        const exit = dest.center.clone().addScaledVector(dest.normal, 1.2);
+        const feet = exit.clone().setY(dest.floor + 0.05);
         playerState.teleport = { position: [feet.x, feet.y, feet.z], yaw: playerState.yaw + map.yawDelta, pitch: playerState.pitch };
-        useRegion.getState().setCurrent(regionAt(feet.x));
+        useRegion.getState().setCurrent(regionAt(feet.x, feet.z));
         prevSide.current.clear();
         cooldown.current = 0.8;
         flash(0.7);
-        AudioManager.portalOpen(exit);
+        portalFx.pulse();
+        AudioManager.portalTravel(exit);
         useProgress.getState().award('OPEN_PORTAL', 5);
+        campaign.emit({ type: 'portal', id: dest.region });
         break;
       }
     }
@@ -270,7 +322,8 @@ export function PortalSystem() {
         best = p;
       }
     }
-    const allowLive = quality !== 'low';
+    // Live views need the far side mounted; until then the surface shows its swirl.
+    const allowLive = quality !== 'low' && !!best && isRegionReady(PortalStore.get(best.linkId)?.region ?? 'sanctum');
     const want = allowLive && best ? best.id : null;
     if (want !== liveId) setLiveId(want);
     if (best && allowLive) {
@@ -286,6 +339,8 @@ export function PortalSystem() {
         vcam.position.copy(map.point(cam.position));
         vcam.quaternion.copy(map.rot.clone().multiply(cam.quaternion));
         vcam.near = Math.max(0.05, vcam.position.distanceTo(dest.center) * 0.6);
+        // The preview only needs the near part of the far side.
+        vcam.far = Math.min(cam.far, REGION_INFO[dest.region].palette.far * 0.6);
         vcam.updateProjectionMatrix();
         vcam.updateMatrixWorld();
         // Show only the destination region; hide hands & portal surfaces for this pass.
@@ -295,8 +350,7 @@ export function PortalSystem() {
           restore.push([o, o.visible]);
           o.visible = v;
         };
-        setVis(scene.getObjectByName('region-sanctum'), dest.region === 'sanctum');
-        setVis(scene.getObjectByName('region-proving'), dest.region === 'proving');
+        for (const id of REGION_IDS) setVis(scene.getObjectByName(`region-${id}`), dest.region === id);
         for (const o of renderHooks.hideInPortalView) setVis(o, false);
         for (const p of PortalStore.all()) setVis(scene.getObjectByName(`portal-visual-${p.id}`), false);
         const prevTarget = gl.getRenderTarget();

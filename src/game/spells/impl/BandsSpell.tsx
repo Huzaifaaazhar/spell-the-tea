@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
+import { masteryBonus } from '../../progression/mastery';
 import { SpellSystem, type SpellInstance } from '../SpellSystem';
 import { useSpell, palm, aimRay } from './common';
 import { Ribbon } from '../../vfx/Ribbon';
@@ -118,7 +119,7 @@ export function BandsSpell() {
       });
       if (k >= 1) {
         if (e && e.state !== 'dead') {
-          EnemyManager.restrain(e.id, 4500);
+          EnemyManager.restrain(e.id, 4500 + masteryBonus('CAST_CRIMSON_BANDS').bandsMs);
           AudioManager.bandsWrap(goal);
           sparkBurst(goal, '#ff3b4e', 50, 6);
           useProgress.getState().award('CAST_CRIMSON_BANDS', 4);
