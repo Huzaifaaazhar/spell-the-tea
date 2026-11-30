@@ -260,25 +260,22 @@ test('keyboard and mouse spell casting (fallback controls)', async ({ browser })
   await teleport(page, [21, 0.05, 12], -Math.PI / 2 - 0.5); // training hall, facing the dummies
   await page.evaluate(() => {
     window.__casts = [];
-    window.__mystic.SpellSystem.subscribe((e) => e.kind === 'cast' && window.__casts.push(`${e.spell.type}:${e.spell.source}`));
+    window.__mystic.SpellSystem.subscribe((e) => (e.kind === 'activate' || e.kind === 'rejected') && window.__casts.push(`${e.kind}:${e.spell.type}:${e.spell.source}`));
   });
-  for (const k of ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']) {
+  for (const k of ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit0']) {
     await page.keyboard.press(k);
     await page.waitForTimeout(k === 'Digit2' ? 500 : 900);
-    if (k === 'Digit2') await page.screenshot({ path: join(OUT, 'spell-blast.png') });
-    if (k === 'Digit4') await page.screenshot({ path: join(OUT, 'spell-portal.png') });
+    if (k === 'Digit2') await page.screenshot({ path: join(OUT, 'spell-blast-core.png') });
   }
+  await page.mouse.click(480, 270);
   const casts = await page.evaluate(() => window.__casts);
-  for (const t of ['CAST_SHIELD', 'CAST_ENERGY_BLAST', 'CAST_TELEKINESIS', 'OPEN_PORTAL', 'CAST_CRIMSON_BANDS'])
-    assert(casts.includes(`${t}:keyboard`), `${t} not cast from keyboard (${casts.join(',')})`);
-  // Cooldown prevents spamming: two presses in quick succession cast once.
-  await page.waitForTimeout(2600);
-  const before = await page.evaluate(() => window.__casts.filter((c) => c.startsWith('OPEN_PORTAL')).length);
-  await page.keyboard.press('Digit4');
-  await page.keyboard.press('Digit4');
+  for (const t of ['CAST_SHIELD', 'CAST_ENERGY_BLAST', 'CAST_WHIP', 'CAST_CRIMSON_BANDS', 'CAST_TIME_REVERSAL'])
+    assert(casts.includes(`activate:${t}:keyboard`), `${t} not cast from keyboard (${casts.join(',')})`);
+  // Cooldown prevents spamming: a second Time Manipulation right away is refused.
+  await page.keyboard.press('Digit0');
   await page.waitForTimeout(300);
-  const after = await page.evaluate(() => window.__casts.filter((c) => c.startsWith('OPEN_PORTAL')).length);
-  assert(after === before + 1, `portal cooldown not enforced (${before} → ${after})`);
+  const after = await page.evaluate(() => window.__casts.filter((c) => c.includes('CAST_TIME_REVERSAL')));
+  assert(after.includes('rejected:CAST_TIME_REVERSAL:keyboard'), `time cooldown not enforced (${after})`);
   assert(errors.length === 0, errors.join('; '));
   await page.close();
 });
@@ -403,10 +400,17 @@ test('webcam hand tracking: landmarks, poses, gestures, casting, responsiveness'
     await page.waitForFunction(() => window.__mystic.settings.getState().gestureCasting);
     await page.keyboard.press('Escape');
     await startGame(page);
+    await page.evaluate(() => {
+      window.__gestureCasts = [];
+      window.__mystic.SpellSystem.subscribe((e) => e.kind === 'activate' && e.spell.source === 'gesture' && window.__gestureCasts.push(e.spell.type));
+    });
     const fpsOn = await fps(page, 3000);
     await page.waitForFunction(() => window.__mystic.commandBus.recent().some((c) => c.source === 'gesture'), null, { timeout: 45000 });
     const cmds = await page.evaluate(() => window.__mystic.commandBus.recent().filter((c) => c.source === 'gesture').map((c) => `${c.type}:${c.phase}`));
     console.log('      gesture commands:', cmds.join(', '));
+    // The full chain: a gesture-driven spell must actually activate (charge → effect).
+    await page.waitForFunction(() => window.__gestureCasts.length > 0, null, { timeout: 20000 });
+    console.log('      gesture spells activated:', (await page.evaluate(() => window.__gestureCasts)).join(', '));
     await page.screenshot({ path: join(OUT, 'gesture-cast-ingame.png') });
     // Tracking must not freeze the game: compare frame rate with tracking off.
     await page.evaluate(() => window.__mystic.HandTrackingService.stop());

@@ -12,6 +12,7 @@ class InputManagerImpl {
   private keys = new Set<string>();
   private codeToActions = new Map<string, Action[]>();
   private pressListeners = new Set<ActionListener>();
+  private releaseListeners = new Set<ActionListener>();
   private mouseListeners = new Set<MouseButtonListener>();
   private lookDX = 0;
   private lookDY = 0;
@@ -80,6 +81,14 @@ class InputManagerImpl {
     };
   }
 
+  /** Fires when a bound key is released (used for hold-to-sustain spells). */
+  onRelease(fn: ActionListener): () => void {
+    this.releaseListeners.add(fn);
+    return () => {
+      this.releaseListeners.delete(fn);
+    };
+  }
+
   onMouseButton(fn: MouseButtonListener): () => void {
     this.mouseListeners.add(fn);
     return () => {
@@ -137,16 +146,25 @@ class InputManagerImpl {
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.isTypingTarget(e)) return;
     const actions = this.codeToActions.get(e.code);
-    if (this.enabled && actions && e.code !== 'Escape') e.preventDefault();
+    if ((this.enabled && actions && e.code !== 'Escape') || (e.code === 'Tab' && actions)) e.preventDefault();
     if (!e.repeat && actions) for (const a of actions) this.emit(a);
     this.keys.add(e.code);
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
-    this.keys.delete(e.code);
+    const had = this.keys.delete(e.code);
+    const actions = this.codeToActions.get(e.code);
+    if (had && actions) for (const a of actions) for (const fn of this.releaseListeners) fn(a);
   };
 
-  private onBlur = () => this.reset();
+  private onBlur = () => {
+    // Release every held action so sustained spells end cleanly.
+    for (const code of this.keys) {
+      const actions = this.codeToActions.get(code);
+      if (actions) for (const a of actions) for (const fn of this.releaseListeners) fn(a);
+    }
+    this.reset();
+  };
 
   private onMouseMove = (e: MouseEvent) => {
     if (!this.enabled) return;
@@ -177,7 +195,7 @@ class InputManagerImpl {
   };
 
   private emit(action: Action) {
-    if (!this.enabled && action !== 'pause') return;
+    if (!this.enabled && action !== 'pause' && action !== 'grimoire') return;
     for (const fn of this.pressListeners) fn(action);
   }
 }

@@ -5,9 +5,10 @@ import { buildHandRig, createHandMaterials, disposeHandRig } from './handModel';
 import { HandAnimator, type ActionStep } from './HandAnimator';
 import { handAnchors } from './handAnchors';
 import { playerState } from '../player/playerState';
-import { SpellSystem, type ActiveSpell } from '../spells/SpellSystem';
-import type { SpellCommandType } from '../spells/commands';
+import { SpellSystem } from '../spells/SpellSystem';
+import { SPELL_INFO, type SpellCommandType } from '../spells/commands';
 import { worldEvents } from '../world/worldEvents';
+import { renderHooks } from '../engine/renderHooks';
 import { HandTrackingService } from '../tracking/HandTrackingService';
 import { GestureEngine } from '../gestures/GestureEngine';
 import { getSettings } from '../state/settingsStore';
@@ -15,49 +16,49 @@ import { isGameplayActive } from '../state/gameStore';
 
 type Side = 'left' | 'right';
 
-/** Hand animation sequences for each spell. */
-const SPELL_SEQUENCES: Record<SpellCommandType, { primary: ActionStep[]; secondary?: ActionStep[]; hold?: boolean }> = {
-  CAST_SHIELD: {
-    primary: [
-      { pose: 'spellPrep', duration: 110, rate: 20 },
-      { pose: 'shieldHold', duration: 200, rate: 16 },
-    ],
-    hold: true,
-  },
-  CAST_ENERGY_BLAST: {
-    primary: [
-      { pose: 'spellPrep', duration: 100, rate: 22 },
-      { pose: 'spellRelease', duration: 150, rate: 26 },
-      { pose: 'recovery', duration: 260, rate: 12 },
-    ],
-  },
-  CAST_TELEKINESIS: {
-    primary: [
-      { pose: 'reaching', duration: 160, rate: 18 },
-      { pose: 'pulling', duration: 200, rate: 14 },
-    ],
-    hold: true,
-  },
-  OPEN_PORTAL: {
-    primary: [
-      { pose: 'pointing', duration: 150, rate: 18 },
-      { pose: 'rotatingWrist', duration: 800, rate: 10 },
-      { pose: 'recovery', duration: 300, rate: 10 },
-    ],
-    secondary: [
-      { pose: 'spellPrep', duration: 1000, rate: 14 },
-      { pose: 'recovery', duration: 300, rate: 10 },
-    ],
-  },
-  CAST_CRIMSON_BANDS: {
-    primary: [
-      { pose: 'fist', duration: 140, rate: 22 },
-      { pose: 'pulling', duration: 150, rate: 20 },
-      { pose: 'spellRelease', duration: 220, rate: 22 },
-      { pose: 'recovery', duration: 300, rate: 10 },
-    ],
-  },
-};
+interface Sequence {
+  primary: ActionStep[];
+  secondary?: ActionStep[];
+  hold?: boolean;
+  release?: ActionStep[];
+  /** Which hand plays `primary` when the spell uses one hand. */
+  both?: boolean;
+}
+
+const REC: ActionStep = { pose: 'recovery', duration: 280, rate: 11 };
+
+/**
+ * Hand sequences per spell. The first step always lasts exactly the spell's
+ * charge time, so the release pose lands on the frame the effect appears.
+ */
+function sequenceFor(type: SpellCommandType): Sequence {
+  const c = SPELL_INFO[type].chargeMs;
+  switch (type) {
+    case 'CAST_SHIELD':
+      return { both: true, hold: true, primary: [{ pose: 'spellPrep', duration: c, rate: 20 }, { pose: 'shieldHold', duration: 200, rate: 16 }] };
+    case 'CAST_ENERGY_BLAST':
+      return { primary: [{ pose: 'pulling', duration: c, rate: 20 }, { pose: 'spellRelease', duration: 160, rate: 28 }, REC] };
+    case 'CAST_WHIP':
+      return { primary: [{ pose: 'fist', duration: c, rate: 22 }, { pose: 'lash', duration: 420, rate: 18 }, REC] };
+    case 'CAST_CRIMSON_BANDS':
+      return { both: true, primary: [{ pose: 'reaching', duration: c, rate: 18 }, { pose: 'fist', duration: 120, rate: 24 }, { pose: 'pulling', duration: 260, rate: 18 }, REC] };
+    case 'CAST_TELEKINESIS':
+      return { hold: true, primary: [{ pose: 'reaching', duration: c, rate: 18 }, { pose: 'pulling', duration: 200, rate: 14 }], release: [{ pose: 'pushing', duration: 200, rate: 22 }, REC] };
+    case 'OPEN_PORTAL':
+      return {
+        primary: [{ pose: 'pointing', duration: c * 0.15, rate: 18 }, { pose: 'rotatingWrist', duration: c * 0.85, rate: 10 }, REC],
+        secondary: [{ pose: 'spellPrep', duration: c, rate: 14 }, REC],
+      };
+    case 'CAST_MANDALA':
+      return { both: true, hold: true, primary: [{ pose: 'rotatingWrist', duration: c, rate: 12 }, { pose: 'shieldHold', duration: 200, rate: 14 }], release: [{ pose: 'spellRelease', duration: 220, rate: 22 }, REC] };
+    case 'CAST_ASTRAL_PROJECTION':
+      return { both: true, primary: [{ pose: 'prayer', duration: c, rate: 12 }, { pose: 'lowered', duration: 500, rate: 8 }, REC] };
+    case 'CAST_DIMENSION_RIFT':
+      return { both: true, primary: [{ pose: 'prayer', duration: c, rate: 14 }, { pose: 'tear', duration: 450, rate: 24 }, REC] };
+    case 'CAST_TIME_REVERSAL':
+      return { primary: [{ pose: 'rotatingWrist', duration: c, rate: 12 }, { pose: 'spellRelease', duration: 200, rate: 20 }, REC] };
+  }
+}
 
 const tmpOffset = new THREE.Vector3();
 const tmpRot = new THREE.Euler();
@@ -86,7 +87,10 @@ export function FirstPersonHands() {
   }, []);
 
   useEffect(() => {
+    const vm = viewmodel.current;
+    if (vm) renderHooks.hideInPortalView.add(vm);
     return () => {
+      if (vm) renderHooks.hideInPortalView.delete(vm);
       disposeHandRig(rigs.right);
       disposeHandRig(rigs.left);
       for (const m of Object.values(mats)) m.dispose();
@@ -97,18 +101,19 @@ export function FirstPersonHands() {
 
   // React to spells & interactions.
   useEffect(() => {
-    const sidesFor = (spell: ActiveSpell): Side[] => (spell.hand === 'both' ? ['right', 'left'] : [spell.hand]);
     const offSpell = SpellSystem.subscribe(({ kind, spell }) => {
-      const seq = SPELL_SEQUENCES[spell.type];
-      if (kind === 'cast') {
-        if (spell.type === 'OPEN_PORTAL' || spell.type === 'CAST_CRIMSON_BANDS') {
-          animators.right.play(seq.primary, !!seq.hold);
-          animators.left.play(seq.secondary ?? seq.primary, !!seq.hold);
+      const seq = sequenceFor(spell.type);
+      const tag = spell.type;
+      if (kind === 'charge') {
+        if (spell.type === 'OPEN_PORTAL') {
+          animators.right.play(seq.primary, false, tag);
+          animators.left.play(seq.secondary ?? seq.primary, false, tag);
           return;
         }
-        for (const side of sidesFor(spell)) animators[side].play(seq.primary, !!seq.hold);
-      } else if (kind === 'release') {
-        for (const side of sidesFor(spell)) animators[side].release();
+        const sides: Side[] = seq.both || spell.hand === 'both' ? ['right', 'left'] : [spell.hand === 'left' ? 'left' : 'right'];
+        for (const side of sides) animators[side].play(seq.primary, !!seq.hold, tag);
+      } else if (kind === 'release' || kind === 'end') {
+        for (const side of ['right', 'left'] as Side[]) if (animators[side].tag === tag && animators[side].busy) animators[side].release(seq.release);
       }
     });
     const offWorld = worldEvents.on((e) => {
@@ -134,6 +139,11 @@ export function FirstPersonHands() {
 
     const t = state.clock.elapsedTime;
     const active = isGameplayActive();
+    // Astral form: translucent, cool-tinted hands.
+    const astral = playerState.mode === 'astral';
+    mats.skin.opacity += ((astral ? 0.55 : 1) - mats.skin.opacity) * Math.min(1, rawDt * 5);
+    mats.skin.emissive.setRGB(astral ? 0.15 : 0, astral ? 0.35 : 0, astral ? 0.55 : 0);
+    mats.sleeve.opacity = mats.leather.opacity = mats.leatherDark.opacity = mats.skin.opacity;
     const settings = getSettings();
 
     // Live tracking → mirror the player's real fingers.
@@ -162,13 +172,22 @@ export function FirstPersonHands() {
         THREE.MathUtils.clamp(look.y * 0.01, -0.02, 0.02) - Math.abs(Math.cos(strideFreq + phase)) * 0.009 * move + Math.sin(t * 1.6 + phase) * 0.0025,
         0,
       );
-      const portalDraw = anim.currentPose === 'rotatingWrist' && side === 'right';
-      if (portalDraw) {
-        tmpOffset.x += Math.cos(t * 9) * 0.06;
-        tmpOffset.y += Math.sin(t * 9) * 0.06;
+      // Procedural motion layered on the poses.
+      let wristRoll = 0;
+      const pose = anim.currentPose;
+      if (anim.tag === 'OPEN_PORTAL' && pose === 'rotatingWrist' && side === 'right') {
+        // Trace the sling-ring circle.
+        tmpOffset.x += Math.cos(t * 7) * 0.07;
+        tmpOffset.y += Math.sin(t * 7) * 0.07;
+        wristRoll = Math.sin(t * 7) * 0.4;
+      } else if (anim.tag === 'CAST_TIME_REVERSAL' && pose === 'rotatingWrist') {
+        wristRoll = -((t * 3) % 1.6); // turning backwards
+      } else if (anim.tag === 'CAST_MANDALA' && pose === 'rotatingWrist') {
+        wristRoll = Math.sin(t * 6) * 0.9 * s; // hands counter-rotate
       }
+      if (playerState.mode === 'astral') tmpOffset.y += Math.sin(t * 1.3 + phase) * 0.01;
       tmpRot.set(THREE.MathUtils.clamp(look.y * 0.02, -0.06, 0.06), THREE.MathUtils.clamp(-look.x * 0.025, -0.08, 0.08) * s, 0);
-      anim.apply(rigs[side], { offset: tmpOffset, rot: tmpRot, wristRoll: portalDraw ? Math.sin(t * 9) * 0.4 : 0 });
+      anim.apply(rigs[side], { offset: tmpOffset, rot: tmpRot, wristRoll });
     }
 
     vm.updateMatrixWorld(true);

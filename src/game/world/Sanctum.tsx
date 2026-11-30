@@ -11,6 +11,7 @@ import { Cloak, FloatingBooks, FloorSeal, Orrery, PortalRing, RelicItem, Trainin
 import { RoomLights } from './Lighting';
 import { Atmosphere } from './Atmosphere';
 import { useGame } from '../state/gameStore';
+import { useRegion } from '../regions/regions';
 
 interface RoomBatch {
   id: RoomId;
@@ -61,13 +62,16 @@ function RoomMeshes({ room }: { room: RoomBatch }) {
 function useVisibleRooms(): Set<RoomId> {
   const current = useGame((s) => s.currentRoom) as RoomId;
   const screen = useGame((s) => s.screen);
+  const region = useRegion((s) => s.current);
   return useMemo(() => {
     if (screen === 'menu' || screen === 'loading') return new Set(ROOMS.map((r) => r.id));
+    // Elsewhere: keep only what a portal back into the Sanctum can show.
+    if (region !== 'sanctum') return new Set<RoomId>(['portal', 'corridor']);
     const room = ROOMS.find((r) => r.id === current);
     const set = new Set<RoomId>([current]);
     room?.visibleFrom.forEach((id) => set.add(id));
     return set;
-  }, [current, screen]);
+  }, [current, screen, region]);
 }
 
 /** The complete Sanctum Sanctorum region: geometry, props, lights, atmosphere. */
@@ -75,9 +79,11 @@ export default function Sanctum() {
   const rooms = useSanctumGeometry();
   const visible = useVisibleRooms();
   const shelves = useMemo(() => PROPS.filter((p) => p.type === 'bookshelf'), []);
+  const region = useRegion((s) => s.current);
+  const screen = useGame((s) => s.screen);
 
   return (
-    <group name="sanctum">
+    <group name="region-sanctum" visible={region === 'sanctum' || screen === 'menu' || screen === 'loading'}>
       {rooms.map((r) => (
         <group key={r.id} visible={visible.has(r.id)}>
           <RoomMeshes room={r} />

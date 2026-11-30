@@ -17,6 +17,11 @@ export interface Settings {
   masterVolume: number; // 0 – 1
   debugOverlay: boolean; // developer setting
   cameraDeviceId: string | null;
+  /** Two-hand spell gestures; off = one-hand alternatives where available. */
+  twoHandedSpells: boolean;
+  /** Recognise gestures and show them without casting. */
+  gesturePreview: boolean;
+  cameraShake: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -33,6 +38,9 @@ export const DEFAULT_SETTINGS: Settings = {
   masterVolume: 0.7,
   debugOverlay: false,
   cameraDeviceId: null,
+  twoHandedSpells: true,
+  gesturePreview: false,
+  cameraShake: true,
 };
 
 interface SettingsState extends Settings {

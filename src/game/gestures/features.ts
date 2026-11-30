@@ -104,7 +104,7 @@ export function computeFeatures(hand: TrackedHand): HandFeatures {
     { x: 0, y: 0 },
   );
   const up = { x: im[L.MIDDLE_MCP].x - im[L.WRIST].x, y: im[L.MIDDLE_MCP].y - im[L.WRIST].y };
-  const roll = Math.atan2(up.x, -up.y);
+  const roll = Math.atan2(up.x * ASPECT, -up.y);
 
   return {
     handedness: hand.handedness,

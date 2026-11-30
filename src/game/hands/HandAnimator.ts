@@ -38,6 +38,8 @@ export class HandAnimator {
   private stepIndex = 0;
   private stepStart = 0;
   private holdLast = false;
+  /** Identifies the playing action (drives procedural motion such as circle drawing). */
+  tag: string | null = null;
   private releaseRequested = false;
   private time = 0;
 
@@ -52,7 +54,8 @@ export class HandAnimator {
   }
 
   /** Play a sequence. If `hold`, the last step is held until release(). */
-  play(steps: ActionStep[], hold = false) {
+  play(steps: ActionStep[], hold = false, tag: string | null = null) {
+    this.tag = tag;
     this.steps = steps;
     this.stepIndex = 0;
     this.stepStart = this.time;
@@ -88,6 +91,7 @@ export class HandAnimator {
       if (this.time - this.stepStart >= step.duration && !(isLast && this.holdLast && !this.releaseRequested)) {
         if (isLast) {
           this.steps = [];
+          this.tag = null;
         } else {
           this.stepIndex++;
           this.stepStart = this.time;

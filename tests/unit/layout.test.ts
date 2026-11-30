@@ -148,3 +148,37 @@ describe('sanctum layout', () => {
     for (const r of ROOMS) expect(r.max[1] - r.min[1]).toBeGreaterThanOrEqual(4);
   });
 });
+
+import { SANCTUM_OBJECTS } from '../../src/data/sanctumObjects';
+import { shapeExtents } from '../../src/game/world/objects/defs';
+
+describe('interactive physics objects', () => {
+  const boxOf = (d: (typeof SANCTUM_OBJECTS)[number]): Aabb => {
+    const e = shapeExtents(d);
+    const [hx, hy, hz] = e.kind === 'ball' ? [e.r, e.r, e.r] : e.half;
+    const quarter = Math.abs(Math.round((d.rotationY ?? 0) / (Math.PI / 2))) % 2 === 1;
+    const [ax, az] = quarter ? [hz, hx] : [hx, hz];
+    return { min: [d.position[0] - ax, d.position[1], d.position[2] - az], max: [d.position[0] + ax, d.position[1] + hy * 2, d.position[2] + az] };
+  };
+
+  it('start inside a Sanctum room, clear of walls and static furniture', () => {
+    for (const d of SANCTUM_OBJECTS) {
+      const room = roomAt(d.position[0], d.position[1] + 0.1, d.position[2]);
+      expect(room, d.id).toBeTruthy();
+      const b = boxOf(d);
+      const T = WALL_THICKNESS;
+      expect(b.min[0]).toBeGreaterThanOrEqual(room!.min[0] + T);
+      expect(b.max[0]).toBeLessThanOrEqual(room!.max[0] - T);
+      expect(b.min[2]).toBeGreaterThanOrEqual(room!.min[2] + T);
+      expect(b.max[2]).toBeLessThanOrEqual(room!.max[2] - T);
+      for (const { p, box } of solidProps) expect(overlaps(b, box), `${d.id} intersects ${p.id}`).toBe(false);
+    }
+  });
+
+  it('do not intersect each other or block doorways', () => {
+    const boxes = SANCTUM_OBJECTS.map((d) => ({ d, b: boxOf(d) }));
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) expect(overlaps(boxes[i].b, boxes[j].b), `${boxes[i].d.id} vs ${boxes[j].d.id}`).toBe(false);
+    for (const { d, box } of doorZones()) for (const { d: o, b } of boxes) expect(overlaps(box, b), `${o.id} blocks ${d.id}`).toBe(false);
+  });
+});

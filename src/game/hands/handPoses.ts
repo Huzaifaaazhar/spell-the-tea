@@ -31,7 +31,10 @@ export type HandPoseName =
   | 'recovery'
   | 'pinch'
   | 'shieldHold'
-  | 'lowered';
+  | 'lowered'
+  | 'lash'
+  | 'prayer'
+  | 'tear';
 
 const c3 = (a: number, b = a, c = b): number[] => [a, b, c];
 
@@ -140,6 +143,30 @@ export const HAND_POSES: Record<HandPoseName, HandPose> = {
     offset: [0.2, -0.25, -0.34],
     arm: [0.25, 0.3, -0.85],
     wrist: [0.3, 0, 0],
+  },
+  lash: {
+    curl: [c3(0.6, 0.7, 0.6), c3(1.0, 1.0, 0.85), c3(1.0, 1.0, 0.9), c3(1.0, 1.0, 0.9), c3(1.0, 1.0, 0.9)],
+    spread: 0,
+    thumbOpp: 0.85,
+    offset: [0.02, -0.16, -0.52],
+    arm: [0.15, 0.85, -1.25],
+    wrist: [0.1, 0.25, 0],
+  },
+  prayer: {
+    curl: [c3(0.05), c3(0.03), c3(0.03), c3(0.04), c3(0.05)],
+    spread: 0.1,
+    thumbOpp: 0.15,
+    offset: [0.045, -0.16, -0.34],
+    arm: [0.45, 0.25, -1.5],
+    wrist: [0.9, 0, 0],
+  },
+  tear: {
+    curl: [c3(0.0), c3(0.05), c3(0.08), c3(0.1), c3(0.12)],
+    spread: 1,
+    thumbOpp: 0,
+    offset: [0.3, -0.13, -0.42],
+    arm: [0.2, -0.25, -0.6],
+    wrist: [1.0, 0, 0],
   },
   shieldHold: {
     curl: [c3(0.05), c3(0.05, 0.05, 0.0), c3(0.3, 0.45, 0.2), c3(0.35, 0.5, 0.25), c3(0.05)],

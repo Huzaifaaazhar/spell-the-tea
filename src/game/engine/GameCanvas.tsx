@@ -1,5 +1,5 @@
-import { Suspense, useEffect } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import { EffectComposer, Bloom, Vignette, ToneMapping, SMAA } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
@@ -11,7 +11,18 @@ import { PlayerController } from '../player/PlayerController';
 import { FirstPersonCamera } from '../camera/FirstPersonCamera';
 import { CinematicCamera } from '../camera/CinematicCamera';
 import { FirstPersonHands } from '../hands/FirstPersonHands';
-import { SpellEffects } from '../effects/SpellEffects';
+import { SpellLayer } from '../spells/impl/SpellLayer';
+import { ParticleLayer } from '../vfx/ParticleLayer';
+import { Shockwaves } from '../vfx/Shockwaves';
+import { MysticEffect } from '../vfx/MysticEffect';
+import { screenFx } from '../vfx/screenFx';
+import { ProjectileSystem } from '../combat/ProjectileSystem';
+import { CombatRuntime } from '../combat/CombatRuntime';
+import { EnemyLayer } from '../enemies/EnemyLayer';
+import { PortalSystem } from '../regions/PortalSystem';
+import { useRegion } from '../regions/regions';
+import { PhysicsObject } from '../world/objects/PhysicsObject';
+import { SANCTUM_OBJECTS } from '../../data/sanctumObjects';
 import { InteractionSystem } from '../interaction/InteractionSystem';
 import { GameAudio } from '../audio/GameAudio';
 import { GlobalLighting } from '../world/Lighting';
@@ -50,9 +61,22 @@ function RendererConfig({ post }: { post: boolean }) {
 }
 
 function PostFX({ quality }: { quality: 'medium' | 'high' }) {
+  const mystic = useMemo(() => new MysticEffect(), []);
+  useEffect(() => () => mystic.dispose(), [mystic]);
+  useFrame((state) => {
+    const u = mystic.uniforms;
+    u.get('uRift')!.value.set(screenFx.rift.x, screenFx.rift.y);
+    u.get('uRiftStrength')!.value = screenFx.rift.strength;
+    u.get('uTime')!.value = state.clock.elapsedTime;
+    u.get('uTimeFx')!.value = screenFx.time;
+    u.get('uAstral')!.value = screenFx.astral;
+    u.get('uDamage')!.value = screenFx.damage;
+    u.get('uFlash')!.value = screenFx.flash;
+  });
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       <Bloom intensity={quality === 'high' ? 1.05 : 0.8} luminanceThreshold={0.95} luminanceSmoothing={0.2} mipmapBlur radius={0.72} />
+      <primitive object={mystic} dispose={null} />
       <Vignette offset={0.32} darkness={0.62} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       {quality === 'high' ? <SMAA /> : <></>}
@@ -65,16 +89,33 @@ function World() {
   const sessionId = useGame((s) => s.sessionId);
   const inGame = screen === 'playing' || screen === 'paused';
   const Region = REGIONS[DEFAULT_REGION].component;
+  const Proving = REGIONS.proving.component;
+  const loaded = useRegion((s) => s.loaded);
   return (
     <>
       <Region />
       <WorldColliders />
+      {SANCTUM_OBJECTS.map((d) => (
+        <PhysicsObject key={d.id} def={d} />
+      ))}
+      {/* Other regions load on demand (first portal there). */}
+      {loaded.includes('proving') && (
+        <Suspense fallback={null}>
+          <Proving />
+        </Suspense>
+      )}
+      <ParticleLayer />
+      <Shockwaves />
       {inGame ? (
         <group key={sessionId}>
           <PlayerController />
           <FirstPersonCamera />
           <FirstPersonHands />
-          <SpellEffects />
+          <SpellLayer />
+          <ProjectileSystem />
+          <CombatRuntime />
+          <EnemyLayer />
+          <PortalSystem />
           <InteractionSystem />
           <GameAudio />
         </group>

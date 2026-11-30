@@ -7,6 +7,11 @@ import { InputManager } from '../input/InputManager';
 import { getSettings } from '../state/settingsStore';
 import { getGame, isGameplayActive } from '../state/gameStore';
 import { PLAYER_SPAWN, roomAt } from '../../data/sanctumLayout';
+import { COLLISION, QUERY } from '../physics/groups';
+import { movingPlatforms } from '../physics/movingPlatforms';
+import { REGION_INFO, regionAt, useRegion } from '../regions/regions';
+import { useCombat } from '../combat/combatStore';
+import { damagePlayer } from '../combat/playerCombat';
 import { PLAYER_CONFIG as C } from './playerConfig';
 import { playerState } from './playerState';
 
@@ -24,7 +29,7 @@ const desired = { x: 0, y: 0, z: 0 };
  * other systems read the results from `playerState`.
  */
 export function PlayerController() {
-  const { world } = useRapier();
+  const { world, rapier } = useRapier();
   const body = useRef<RapierRigidBody>(null);
   const collider = useRef<RapierCollider>(null);
   const kcc = useRef<KinematicCharacterController | null>(null);
@@ -75,7 +80,8 @@ export function PlayerController() {
       return;
     }
 
-    const active = isGameplayActive();
+    const active = isGameplayActive() && !useCombat.getState().dead;
+    const astral = playerState.mode === 'astral';
     InputManager.enabled = active;
     const s = getSettings();
 
@@ -108,9 +114,9 @@ export function PlayerController() {
     }
     const hasInput = wish.lengthSq() > 0;
     if (hasInput) wish.normalize();
-    const sprinting = active && hasInput && InputManager.isDown('sprint') && InputManager.isDown('forward');
-    const targetSpeed = sprinting ? C.sprintSpeed : C.walkSpeed;
-    const grounded = t.wasGrounded;
+    const sprinting = active && hasInput && InputManager.isDown('sprint') && InputManager.isDown('forward') && !astral;
+    const targetSpeed = astral ? 3.6 : sprinting ? C.sprintSpeed : C.walkSpeed;
+    const grounded = t.wasGrounded || astral;
     const accel = grounded ? (hasInput ? C.groundAccel : C.groundDecel) : C.airAccel;
     const tx = wish.x * targetSpeed;
     const tz = wish.z * targetSpeed;
@@ -128,20 +134,41 @@ export function PlayerController() {
     }
 
     // ---------------------------------------------------------------- jump & gravity
-    t.coyote = grounded ? C.coyoteTime : Math.max(0, t.coyote - dt);
-    t.jumpBuffer = Math.max(0, t.jumpBuffer - dt);
-    if (active && t.jumpBuffer > 0 && t.coyote > 0) {
-      vel.y = C.jumpVelocity;
+    if (astral) {
+      // The astral form floats: rise / descend at will, no gravity.
+      const up = active && InputManager.isDown('jump') ? 1 : 0;
+      const down = active && InputManager.isDown('descend') ? 1 : 0;
+      vel.y += ((up - down) * 3 - vel.y) * Math.min(1, dt * 6);
       t.jumpBuffer = 0;
-      t.coyote = 0;
+    } else {
+      t.coyote = grounded ? C.coyoteTime : Math.max(0, t.coyote - dt);
+      t.jumpBuffer = Math.max(0, t.jumpBuffer - dt);
+      if (active && t.jumpBuffer > 0 && t.coyote > 0) {
+        vel.y = C.jumpVelocity;
+        t.jumpBuffer = 0;
+        t.coyote = 0;
+      }
+      if (grounded && vel.y <= 0) vel.y = -1.5; // keep contact on slopes/stairs
+      vel.y = Math.max(vel.y - C.gravity * dt, -C.maxFallSpeed);
     }
-    if (grounded && vel.y <= 0) vel.y = -1.5; // keep contact on slopes/stairs
-    vel.y = Math.max(vel.y - C.gravity * dt, -C.maxFallSpeed);
 
     desired.x = vel.x * dt;
     desired.y = vel.y * dt;
     desired.z = vel.z * dt;
-    controller.computeColliderMovement(col, desired);
+    // Tether: the astral form cannot stray far from the body.
+    if (astral) {
+      const nx = playerState.position.x + desired.x - playerState.body.position.x;
+      const nz = playerState.position.z + desired.z - playerState.body.position.z;
+      const ny = playerState.position.y + desired.y - playerState.body.position.y;
+      const d = Math.hypot(nx, nz);
+      if (d > playerState.tether) {
+        const k = playerState.tether / d;
+        desired.x = playerState.body.position.x + nx * k - playerState.position.x;
+        desired.z = playerState.body.position.z + nz * k - playerState.position.z;
+      }
+      if (ny > 6) desired.y = Math.min(desired.y, 0);
+    }
+    controller.computeColliderMovement(col, desired, undefined, astral ? QUERY.astralPlayer : QUERY.physicalPlayer);
     const moved = controller.computedMovement();
     const nowGrounded = controller.computedGrounded();
 
@@ -150,16 +177,30 @@ export function PlayerController() {
     if (Math.abs(desired.z) > 1e-6 && Math.abs(moved.z) < Math.abs(desired.z) * 0.5) vel.z = moved.z / dt;
     if (desired.y > 0 && moved.y < desired.y * 0.5) vel.y = 0;
     if (nowGrounded && vel.y < 0) {
-      if (!t.wasGrounded && vel.y < -6) playerState.landedImpulse = Math.min(1, -vel.y / 14);
+      if (!t.wasGrounded && vel.y < -6 && !astral) playerState.landedImpulse = Math.min(1, -vel.y / 14);
       vel.y = 0;
     }
     t.wasGrounded = nowGrounded;
 
     const cur = b.translation();
     const next = { x: cur.x + moved.x, y: cur.y + moved.y, z: cur.z + moved.z };
-    // Safety net: never fall out of the world.
-    if (next.y < -20) {
-      playerState.teleport = { position: PLAYER_SPAWN.position, yaw: PLAYER_SPAWN.yaw, pitch: 0 };
+    // Ride moving platforms.
+    if (nowGrounded && !astral) {
+      const hit = world.castRay(new rapier.Ray({ x: next.x, y: next.y - CENTER_OFFSET + 0.15, z: next.z }, { x: 0, y: -1, z: 0 }), 0.45, true, undefined, undefined, col);
+      const plat = hit ? movingPlatforms.get(hit.collider.handle) : undefined;
+      if (plat) {
+        next.x += plat.delta.x;
+        next.y += plat.delta.y;
+        next.z += plat.delta.z;
+      }
+    }
+    // Safety net: falling into the void returns you to the region's spawn.
+    const region = regionAt(next.x);
+    const info = REGION_INFO[region];
+    if (next.y - CENTER_OFFSET < info.killY) {
+      playerState.teleport = { position: info.spawn.position, yaw: info.spawn.yaw, pitch: 0 };
+      if (astral) playerState.mode = 'physical';
+      damagePlayer({ amount: 10, type: 'void', source: 'fall' });
       return;
     }
     b.setTranslation(next, true);
@@ -178,14 +219,18 @@ export function PlayerController() {
     t.roomCheck -= dt;
     if (t.roomCheck <= 0) {
       t.roomCheck = 0.25;
-      const room = roomAt(playerState.position.x, playerState.position.y + 0.1, playerState.position.z);
-      if (room) getGame().setCurrentRoom(room.id);
+      const region = regionAt(playerState.position.x);
+      useRegion.getState().setCurrent(region);
+      if (region === 'sanctum') {
+        const room = roomAt(playerState.position.x, playerState.position.y + 0.1, playerState.position.z);
+        if (room) getGame().setCurrentRoom(room.id);
+      } else getGame().setCurrentRoom(region);
     }
   }, -10);
 
   return (
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[PLAYER_SPAWN.position[0], PLAYER_SPAWN.position[1] + CENTER_OFFSET, PLAYER_SPAWN.position[2]]} enabledRotations={[false, false, false]}>
-      <CapsuleCollider ref={collider} args={[HALF_HEIGHT, C.radius]} />
+      <CapsuleCollider ref={collider} args={[HALF_HEIGHT, C.radius]} collisionGroups={COLLISION.player} />
     </RigidBody>
   );
 }

@@ -1,7 +1,7 @@
 import type { CalibrationProfile } from './calibration';
 import type { HandFeatures } from './features';
 
-export const POSES = ['OPEN', 'FIST', 'POINT', 'PINCH'] as const;
+export const POSES = ['OPEN', 'FIST', 'POINT', 'PINCH', 'CLAW'] as const;
 export type Pose = (typeof POSES)[number] | 'NONE';
 
 export type PoseScores = Record<(typeof POSES)[number], number>;
@@ -28,7 +28,11 @@ export function scorePoses(f: HandFeatures, p: CalibrationProfile): PoseScores {
   // A real pinch keeps the index at least partly extended (not a fist).
   const pinch = pinchClose * (1 - 0.85 * cur(index)) * ramp(0.75 - index, 0.3);
 
-  return { OPEN: open, FIST: fist, POINT: point, PINCH: pinch };
+  // Claw: fingers half-curled (a grabbing hand) — between open and fist.
+  const mid = (c: number) => ramp(c - (p.openCurlMax - 0.06), 0.14) * ramp(p.fistCurlMin + 0.04 - c, 0.14);
+  const claw = Math.min(1, (mid(index) + mid(middle) + mid(ring) + mid(pinky)) / 4) * (1 - pinchClose * 0.6) * 0.95;
+
+  return { OPEN: open, FIST: fist, POINT: point, PINCH: pinch, CLAW: claw };
 }
 
 /**
@@ -38,7 +42,7 @@ export function scorePoses(f: HandFeatures, p: CalibrationProfile): PoseScores {
 export class PoseTracker {
   pose: Pose = 'NONE';
   confidence = 0;
-  private smoothed: PoseScores = { OPEN: 0, FIST: 0, POINT: 0, PINCH: 0 };
+  private smoothed: PoseScores = { OPEN: 0, FIST: 0, POINT: 0, PINCH: 0, CLAW: 0 };
   private candidate: Pose = 'NONE';
   private candidateFrames = 0;
   /** Timestamp the current pose was entered. */
@@ -98,5 +102,6 @@ export const POSE_LABELS: Record<Pose, string> = {
   FIST: 'Fist',
   POINT: 'Pointing',
   PINCH: 'Pinch',
+  CLAW: 'Grab',
   NONE: 'No pose',
 };

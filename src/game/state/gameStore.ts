@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export type Screen = 'loading' | 'menu' | 'playing' | 'paused';
-export type Overlay = null | 'settings' | 'controls' | 'calibration';
+export type Overlay = null | 'settings' | 'controls' | 'calibration' | 'grimoire';
 
 export interface InteractionPrompt {
   id: string;

@@ -24,6 +24,12 @@ export const playerState = {
   lookVelocity: new THREE.Vector2(),
   landedImpulse: 0,
   playTime: 0,
+  /** 'astral' while projecting out of the body. */
+  mode: 'physical' as 'physical' | 'astral',
+  /** Where the physical body waits during astral projection. */
+  body: { position: new THREE.Vector3(), yaw: 0 },
+  /** Max distance the astral form may stray from the body. */
+  tether: 20,
   /** Set by save loading / respawn; the controller teleports on next frame. */
   teleport: null as null | { position: [number, number, number]; yaw: number; pitch: number },
 };

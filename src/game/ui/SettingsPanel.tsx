@@ -55,6 +55,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           onChange={(v) => (v ? void enableGestureCasting() : disableTracking())}
         />
       </SettingRow>
+      <SettingRow label="Two-hand spells" help="Off: one-hand alternatives for Shield and Crimson Bands; Mandala, Astral Projection and Rift use their keys.">
+        <Switch label="Two-hand spells" checked={s.twoHandedSpells} onChange={(v) => s.set('twoHandedSpells', v)} />
+      </SettingRow>
+      <SettingRow label="Gesture preview" help="Show which spell you are forming without casting it (T).">
+        <Switch label="Gesture preview" checked={s.gesturePreview} onChange={(v) => s.set('gesturePreview', v)} />
+      </SettingRow>
       <SettingRow label="Mirror my fingers" help="In-game hands copy your tracked finger positions.">
         <Switch label="Mirror my fingers" checked={s.mirrorHands} onChange={(v) => s.set('mirrorHands', v)} />
       </SettingRow>
@@ -89,6 +95,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+      </SettingRow>
+      <SettingRow label="Camera feedback" help="Small camera kicks on big spells and impacts.">
+        <Switch label="Camera feedback" checked={s.cameraShake} onChange={(v) => s.set('cameraShake', v)} />
       </SettingRow>
       <SettingRow label="Reduce visual effects" help="Fewer particles, no light shafts. Helps slower computers and motion sensitivity.">
         <Switch label="Reduce visual effects" checked={s.reduceEffects} onChange={(v) => s.set('reduceEffects', v)} />

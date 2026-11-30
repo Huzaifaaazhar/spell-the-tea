@@ -13,8 +13,16 @@ export interface CalibrationProfile {
   palmFacingMin: number;
   /** Minimum radius (image units) of a drawn portal circle. */
   circleMinRadius: number;
-  /** How far apart (image units) fists must be pulled for crimson bands. */
+  /** Legacy: kept for stored profiles. */
   bandsPull: number;
+  /** Relative palm-size growth that counts as a forward thrust (0.25 = 25%). */
+  thrustGrowth: number;
+  /** Sideways wrist travel (image units) for the whip. */
+  whipTravel: number;
+  /** Hand roll (radians) for mandala / time rotation. */
+  rotation: number;
+  /** Per-gesture minimum confidence (0–1). Higher = stricter. */
+  thresholds: Record<string, number>;
   calibratedAt: number | null;
 }
 
@@ -26,8 +34,30 @@ export const DEFAULT_PROFILE: CalibrationProfile = {
   palmFacingMin: 0.3,
   circleMinRadius: 0.045,
   bandsPull: 0.16,
+  thrustGrowth: 0.24,
+  whipTravel: 0.15,
+  rotation: 1.0,
+  thresholds: {},
   calibratedAt: null,
 };
+
+/** Default minimum confidence per gesture. */
+export const DEFAULT_THRESHOLDS: Record<string, number> = {
+  shield: 0.55,
+  blast: 0.5,
+  whip: 0.55,
+  bands: 0.55,
+  telekinesis: 0.55,
+  portal: 0.45,
+  mandala: 0.5,
+  astral: 0.5,
+  rift: 0.5,
+  time: 0.5,
+};
+
+export function thresholdFor(p: CalibrationProfile, id: string) {
+  return p.thresholds?.[id] ?? DEFAULT_THRESHOLDS[id] ?? 0.55;
+}
 
 export interface PoseSampleSet {
   open: number[]; // mean 4-finger curl samples
@@ -70,7 +100,7 @@ const KEY = 'calibration';
 
 export async function loadProfile(): Promise<CalibrationProfile> {
   const stored = await dbGet<CalibrationProfile>(KEY);
-  if (stored && stored.version === 1) return { ...DEFAULT_PROFILE, ...stored };
+  if (stored && stored.version === 1) return { ...DEFAULT_PROFILE, ...stored, thresholds: { ...(stored.thresholds ?? {}) } };
   return { ...DEFAULT_PROFILE };
 }
 

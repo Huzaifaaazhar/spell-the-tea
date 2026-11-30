@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { playerState } from '../player/playerState';
 import { PLAYER_CONFIG as C } from '../player/playerConfig';
 import { getSettings } from '../state/settingsStore';
+import { screenFx } from '../vfx/screenFx';
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -41,12 +42,17 @@ export function FirstPersonCamera() {
     }
     dip.current += (0 - dip.current) * (1 - Math.exp(-dt * 9));
 
-    camera.position.set(p.x, smoothY.current + bobY - dip.current, p.z);
-    euler.set(playerState.pitch, playerState.yaw, 0, 'YXZ');
+    // Haptic-style feedback: small, quickly decaying shake (trauma²).
+    const shake = screenFx.trauma * screenFx.trauma;
+    const tt = performance.now() / 1000;
+    const sx = shake * 0.012 * Math.sin(tt * 37.1);
+    const sy = shake * 0.012 * Math.sin(tt * 41.7 + 1.3);
+    camera.position.set(p.x + sx, smoothY.current + bobY - dip.current + sy, p.z);
+    euler.set(playerState.pitch + shake * 0.012 * Math.sin(tt * 29.3), playerState.yaw + shake * 0.012 * Math.sin(tt * 23.9 + 2.1), shake * 0.008 * Math.sin(tt * 31.7));
     camera.quaternion.setFromEuler(euler);
 
     // Gentle FOV widening when sprinting.
-    const targetFov = s.fov + (playerState.sprinting ? 5 : 0);
+    const targetFov = s.fov + (playerState.sprinting ? 5 : 0) + screenFx.fovKick;
     fov.current += (targetFov - fov.current) * (1 - Math.exp(-dt * 6));
     if (Math.abs(camera.fov - fov.current) > 0.01) {
       camera.fov = fov.current;

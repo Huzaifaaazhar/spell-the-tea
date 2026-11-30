@@ -16,6 +16,11 @@ export const REGIONS: Record<string, RegionDef> = {
     name: 'Sanctum Sanctorum',
     component: lazy(() => import('../game/world/Sanctum')),
   },
+  proving: {
+    id: 'proving',
+    name: 'The Proving Grounds',
+    component: lazy(() => import('../game/regions/proving/ProvingGrounds')),
+  },
 };
 
 export const DEFAULT_REGION = 'sanctum';

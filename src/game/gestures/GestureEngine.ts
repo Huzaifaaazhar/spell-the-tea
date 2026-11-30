@@ -53,9 +53,11 @@ class GestureEngineImpl {
   }
 
   private onFrame = (frame: HandFrame) => {
+    const settings = getSettings();
+    this.recognizer.options.twoHanded = settings.twoHandedSpells;
     const events = this.recognizer.process(frame);
     const snap = this.recognizer.snapshot;
-    const castEnabled = !this.testMode && getSettings().gestureCasting && isGameplayActive();
+    const castEnabled = !this.testMode && !settings.gesturePreview && settings.gestureCasting && isGameplayActive();
 
     for (const e of events) {
       for (const fn of this.eventListeners) fn(e);
@@ -66,9 +68,9 @@ class GestureEngineImpl {
       }
       if (!castEnabled) continue;
       if (e.type === 'complete') {
-        commandBus.dispatch({ type: e.command, source: 'gesture', phase: 'begin', hand: e.hand, confidence: e.confidence, timestamp: e.timestamp });
+        commandBus.dispatch({ type: e.command, source: 'gesture', phase: 'begin', hand: e.hand, confidence: e.confidence, timestamp: e.timestamp, payload: e.payload });
       } else if (e.type === 'release') {
-        commandBus.dispatch({ type: e.command, source: 'gesture', phase: 'release', hand: e.hand, confidence: e.confidence, timestamp: e.timestamp });
+        commandBus.dispatch({ type: e.command, source: 'gesture', phase: 'release', hand: e.hand, confidence: e.confidence, timestamp: e.timestamp, payload: e.payload });
       }
     }
 
@@ -84,6 +86,7 @@ class GestureEngineImpl {
         rightPose: r?.pose ?? 'NONE',
         rightConfidence: r?.confidence ?? 0,
         leading: snap.leading,
+        gestures: snap.gestures,
       });
     }
   };

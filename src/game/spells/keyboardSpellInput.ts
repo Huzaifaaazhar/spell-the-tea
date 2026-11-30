@@ -1,60 +1,36 @@
 import { InputManager } from '../input/InputManager';
 import { commandBus } from './commandBus';
-import type { SpellCommandType } from './commands';
-import type { Action } from '../input/keybindings';
-
-const ACTION_TO_SPELL: Partial<Record<Action, SpellCommandType>> = {
-  spell1: 'CAST_SHIELD',
-  spell2: 'CAST_ENERGY_BLAST',
-  spell3: 'CAST_TELEKINESIS',
-  spell4: 'OPEN_PORTAL',
-  spell5: 'CAST_CRIMSON_BANDS',
-};
-
-const SUSTAIN_DURATION_MS: Partial<Record<SpellCommandType, number>> = {
-  CAST_SHIELD: 2600,
-  CAST_TELEKINESIS: 2600,
-};
+import { SPELL_BY_KEY_ACTION, SPELL_INFO, type SpellCommandType } from './commands';
 
 /**
- * Keyboard/mouse fallback spell control. Produces exactly the same
- * commands as the gesture engine.
- *  - Number keys 1–5 cast; sustained spells auto-release after a moment.
- *  - Left mouse: eldritch bolt. Right mouse (hold): shield.
+ * Keyboard/mouse fallback spell control. Produces exactly the same commands
+ * as the gesture engine.
+ *  - 1–9, 0 cast. Sustained spells (shield, telekinesis, mandala) last while
+ *    the key is held and release when it is let go.
+ *  - Left mouse: Energy Blast. Hold right mouse: Eldritch Shield.
  */
 export function startKeyboardSpellInput() {
-  const timers = new Map<SpellCommandType, number>();
-
-  const begin = (type: SpellCommandType, source: 'keyboard' | 'mouse', hand: 'left' | 'right' | 'both') => {
-    commandBus.dispatch({ type, source, phase: 'begin', hand, confidence: 1, timestamp: performance.now() });
-  };
-  const release = (type: SpellCommandType, source: 'keyboard' | 'mouse') => {
-    commandBus.dispatch({ type, source, phase: 'release', hand: 'both', confidence: 1, timestamp: performance.now() });
+  const send = (type: SpellCommandType, phase: 'begin' | 'release', source: 'keyboard' | 'mouse') => {
+    const hand = SPELL_INFO[type].hands === 2 ? 'both' : type === 'CAST_SHIELD' ? 'left' : 'right';
+    commandBus.dispatch({ type, source, phase, hand, confidence: 1, timestamp: performance.now(), payload: phase === 'release' ? { thrust: 0.6 } : undefined });
   };
 
   const offPress = InputManager.onPress((action) => {
-    const type = ACTION_TO_SPELL[action];
-    if (!type) return;
-    const hand = type === 'CAST_SHIELD' ? 'left' : type === 'CAST_CRIMSON_BANDS' ? 'both' : 'right';
-    begin(type, 'keyboard', hand);
-    const sustain = SUSTAIN_DURATION_MS[type];
-    if (sustain) {
-      window.clearTimeout(timers.get(type));
-      timers.set(type, window.setTimeout(() => release(type, 'keyboard'), sustain));
-    }
+    const type = SPELL_BY_KEY_ACTION[action];
+    if (type) send(type, 'begin', 'keyboard');
   });
-
+  const offRelease = InputManager.onRelease((action) => {
+    const type = SPELL_BY_KEY_ACTION[action];
+    if (type && SPELL_INFO[type].sustained) send(type, 'release', 'keyboard');
+  });
   const offMouse = InputManager.onMouseButton((button, down) => {
-    if (button === 0 && down) begin('CAST_ENERGY_BLAST', 'mouse', 'right');
-    if (button === 2) {
-      if (down) begin('CAST_SHIELD', 'mouse', 'left');
-      else release('CAST_SHIELD', 'mouse');
-    }
+    if (button === 0 && down) send('CAST_ENERGY_BLAST', 'begin', 'mouse');
+    if (button === 2) send('CAST_SHIELD', down ? 'begin' : 'release', 'mouse');
   });
 
   return () => {
     offPress();
+    offRelease();
     offMouse();
-    for (const t of timers.values()) window.clearTimeout(t);
   };
 }

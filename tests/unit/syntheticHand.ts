@@ -13,6 +13,8 @@ export interface HandSpec {
   /** Override index fingertip image position (mirrored), for trajectories. */
   scale?: number;
   live?: boolean;
+  /** In-image roll (radians); positive tilts the fingers to the right in the mirror view. */
+  roll?: number;
 }
 
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -71,6 +73,12 @@ export function makeHand(spec: HandSpec = {}): TrackedHand {
   let world = w.map((p) => ({ ...p }));
   if (spec.palmToCamera === false) world = world.map((p) => ({ x: -p.x, y: p.y, z: -p.z }));
   if (handedness === 'Left') world = world.map((p) => ({ x: -p.x, y: p.y, z: p.z }));
+  if (spec.roll) {
+    const phi = -spec.roll;
+    const c = Math.cos(phi);
+    const sn = Math.sin(phi);
+    world = world.map((p) => ({ x: p.x * c - p.y * sn, y: p.x * sn + p.y * c, z: p.z }));
+  }
 
   const at = spec.at ?? { x: handedness === 'Right' ? 0.65 : 0.35, y: 0.7 };
   const s = spec.scale ?? 2.2;
@@ -90,3 +98,4 @@ export function makeHand(spec: HandSpec = {}): TrackedHand {
 export const OPEN = [0, 0, 0, 0, 0];
 export const FIST = [0.9, 1, 1, 1, 1];
 export const POINT = [0.8, 0, 1, 1, 1];
+export const CLAW = [0.05, 0.55, 0.55, 0.55, 0.55];

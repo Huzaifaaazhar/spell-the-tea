@@ -16,6 +16,8 @@ interface GestureStatusState {
   rightConfidence: number;
   leading: { gesture: GestureId; label: string; confidence: number; progress: number; phase: string } | null;
   lastRecognized: RecognizedGesture | null;
+  /** Progress of every gesture (for the practice screen). */
+  gestures: Partial<Record<GestureId, { phase: string; progress: number; confidence: number }>>;
   set: (patch: Partial<GestureStatusState>) => void;
 }
 
@@ -27,5 +29,6 @@ export const useGestureStatus = create<GestureStatusState>((set) => ({
   rightConfidence: 0,
   leading: null,
   lastRecognized: null,
+  gestures: {},
   set: (patch) => set(patch),
 }));

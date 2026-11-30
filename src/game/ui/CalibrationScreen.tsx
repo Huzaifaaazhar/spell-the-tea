@@ -4,7 +4,7 @@ import { useGestureStatus } from '../state/gestureStore';
 import { useSettings } from '../state/settingsStore';
 import { getGame } from '../state/gameStore';
 import { GestureEngine } from '../gestures/GestureEngine';
-import { DEFAULT_PROFILE, deriveProfile, type PoseSampleSet } from '../gestures/calibration';
+import { DEFAULT_PROFILE, deriveProfile, thresholdFor, type PoseSampleSet } from '../gestures/calibration';
 import { GESTURE_DEFINITIONS } from '../gestures/definitions';
 import { POSE_LABELS } from '../gestures/poseClassifier';
 import type { GestureId } from '../gestures/types';
@@ -102,7 +102,14 @@ function HandReadout() {
 
 export function CalibrationScreen({ onClose }: { onClose: () => void }) {
   const status = useTracking((s) => s.status);
-  const leading = useGestureStatus((s) => s.leading);
+  const progressMap = useGestureStatus((s) => s.gestures);
+  const twoHanded = useSettings((s) => s.twoHandedSpells);
+  const [, bump] = useState(0);
+  const setThreshold = (id: string, v: number) => {
+    const p = { ...GestureEngine.profile, thresholds: { ...GestureEngine.profile.thresholds, [id]: v } };
+    void GestureEngine.setProfile(p);
+    bump((n) => n + 1);
+  };
   const gestureCasting = useSettings((s) => s.gestureCasting);
   const [samples, setSamples] = useState<PoseSampleSet>({ open: [], fist: [], pinch: [], openFacing: [] });
   const [capture, setCapture] = useState<{ target: CaptureTarget; phase: 'countdown' | 'recording'; until: number } | null>(null);
@@ -229,9 +236,11 @@ export function CalibrationScreen({ onClose }: { onClose: () => void }) {
               Turn off camera
             </button>
           )}
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginRight: 'auto' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginRight: 'auto', flexWrap: 'wrap' }}>
             <Switch label="Use gestures to cast spells" checked={gestureCasting} onChange={(v) => (v ? void enableGestureCasting() : disableTracking())} />
             Use gestures to cast spells
+            <Switch label="Two-hand spells" checked={twoHanded} onChange={(v) => useSettings.getState().set('twoHandedSpells', v)} />
+            Two-hand spells
           </span>
           <button className="btn primary" onClick={onClose}>
             Done
@@ -312,7 +321,10 @@ export function CalibrationScreen({ onClose }: { onClose: () => void }) {
             <div className="test-list">
               {GESTURE_DEFINITIONS.map((d) => {
                 const r = results[d.id];
-                const isLeading = leading?.gesture === d.id;
+                const g = progressMap[d.id];
+                const isLeading = !!g && (g.phase === 'tracking' || g.phase === 'sustaining') && g.progress > 0.05;
+                const th = thresholdFor(GestureEngine.profile, d.id);
+                const unavailable = d.hands === 2 && !twoHanded && !['shield', 'bands'].includes(d.id);
                 return (
                   <div key={d.id} className={`test-item${isLeading ? ' leading' : ''}${flash === d.id ? ' flash' : ''}`} data-testid={`test-${d.id}`}>
                     <h4>
@@ -320,10 +332,24 @@ export function CalibrationScreen({ onClose }: { onClose: () => void }) {
                       {d.hands === 2 ? ' (both hands)' : ''}
                     </h4>
                     <span className="score">{r ? `${r.count}× recognised, best ${Math.round(r.best * 100)}%` : 'Not yet'}</span>
-                    <p>{d.instruction}.</p>
+                    <p>{unavailable ? 'Needs two hands: switch on two-hand spells to practise it.' : `${d.instruction}.`}</p>
                     <div className="bar">
-                      <i style={{ width: `${Math.round((isLeading ? leading!.progress : 0) * 100)}%` }} />
+                      <i style={{ width: `${Math.round((isLeading ? g!.progress : 0) * 100)}%` }} />
                     </div>
+                    <label className="sensitivity">
+                      <span>Strictness</span>
+                      <input
+                        type="range"
+                        min={0.3}
+                        max={0.9}
+                        step={0.05}
+                        value={th}
+                        style={{ ['--fill' as string]: `${((th - 0.3) / 0.6) * 100}%` }}
+                        onChange={(e) => setThreshold(d.id, Number(e.target.value))}
+                        aria-label={`${d.label} strictness`}
+                      />
+                      <span className="setting-value">{Math.round(th * 100)}%</span>
+                    </label>
                     {r && (
                       <button
                         className="btn small quiet"

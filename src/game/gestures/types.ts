@@ -1,10 +1,23 @@
-import type { SpellCommandType, HandSide } from '../spells/commands';
+import type { SpellCommandPayload, SpellCommandType, HandSide } from '../spells/commands';
 import type { CalibrationProfile } from './calibration';
 import type { HandFeatures } from './features';
 import type { Pose } from './poseClassifier';
 import type { Handedness } from '../tracking/types';
 
-export type GestureId = 'shield' | 'blast' | 'telekinesis' | 'portal' | 'bands';
+export type GestureId = 'shield' | 'blast' | 'whip' | 'bands' | 'telekinesis' | 'portal' | 'mandala' | 'astral' | 'rift' | 'time';
+
+/** One timestamped sample of a hand, kept for motion gestures. */
+export interface HandSample {
+  t: number;
+  pose: Pose;
+  size: number;
+  wx: number;
+  wy: number;
+  cx: number;
+  cy: number;
+  roll: number;
+  facing: number;
+}
 
 export interface HandState {
   features: HandFeatures;
@@ -12,6 +25,9 @@ export interface HandState {
   poseConfidence: number;
   /** ms the current pose has been held. */
   poseHeldMs: number;
+  live: boolean;
+  /** Recent samples, oldest first (≈1.6 s). */
+  history: HandSample[];
 }
 
 export interface GestureContext {
@@ -20,6 +36,8 @@ export interface GestureContext {
   profile: CalibrationProfile;
   /** Smoothed ms between tracking frames. */
   frameInterval: number;
+  /** False in one-hand mode: two-hand spells use one-hand alternatives or are disabled. */
+  twoHanded: boolean;
 }
 
 export interface GestureEvaluation {
@@ -32,6 +50,9 @@ export interface GestureEvaluation {
   /** Completion criteria met this frame. */
   complete: boolean;
   hand: HandSide;
+  /** Hands this gesture is using (for ownership / conflict resolution). */
+  uses?: Handedness[];
+  payload?: SpellCommandPayload;
 }
 
 export interface GestureDefinition<M = unknown> {
@@ -43,8 +64,12 @@ export interface GestureDefinition<M = unknown> {
   /** Sustained gestures emit a release when the pose ends. */
   sustained: boolean;
   cooldownMs: number;
+  /** Higher wins when several gestures complete on the same frame. */
+  priority: number;
+  /** Inactivity tolerated while sustaining before releasing (tracking dropouts). */
+  releaseGraceMs?: number;
   createMemory: () => M;
-  evaluate: (ctx: GestureContext, mem: M, activeForMs: number) => GestureEvaluation;
+  evaluate: (ctx: GestureContext, mem: M, activeForMs: number, sustaining: boolean) => GestureEvaluation;
 }
 
 export type GesturePhase = 'idle' | 'tracking' | 'sustaining' | 'cooldown';
@@ -59,4 +84,5 @@ export interface GestureEvent {
   progress: number;
   hand: HandSide;
   timestamp: number;
+  payload?: SpellCommandPayload;
 }

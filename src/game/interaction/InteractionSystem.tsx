@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -8,14 +8,12 @@ import { playerState } from '../player/playerState';
 import { InputManager } from '../input/InputManager';
 import { getGame, isGameplayActive, useGame } from '../state/gameStore';
 import { worldEvents } from '../world/worldEvents';
+import { Interactables, type Interactable } from './interactables';
+import { useRegion } from '../regions/regions';
+import { QUERY } from '../physics/groups';
 
 const RANGE = 2.9;
 const CONE = Math.cos((28 * Math.PI) / 180);
-
-interface Interactable {
-  prop: PropDef;
-  anchor: THREE.Vector3;
-}
 
 function anchorFor(p: PropDef): THREE.Vector3 {
   const fp = PROP_FOOTPRINTS[p.type];
@@ -28,12 +26,11 @@ function anchorFor(p: PropDef): THREE.Vector3 {
   return new THREE.Vector3(p.pos[0], p.pos[1] + h, p.pos[2]);
 }
 
-/** Executes a prop's interaction. Shared by keyboard (E) and future gesture input. */
+/** Executes a Sanctum prop's interaction. */
 export function interactWith(prop: PropDef) {
   const game = getGame();
   const i = prop.interact;
   if (!i) return;
-  worldEvents.emit({ type: 'interact', propId: prop.id });
   switch (i.action) {
     case 'lore':
     case 'orrery':
@@ -49,7 +46,7 @@ export function interactWith(prop: PropDef) {
       game.toast('The city can wait. Something inside the Sanctum needs you first.');
       break;
     case 'tablet':
-      game.setOverlay('controls');
+      game.setOverlay('grimoire');
       break;
     case 'dummy':
       worldEvents.emit({ type: 'hit', propId: prop.id, strength: 0.6 });
@@ -62,13 +59,29 @@ export function interactWith(prop: PropDef) {
 
 /**
  * Finds the interactable the player is looking at (10 Hz, line-of-sight
- * checked) and handles the interact key.
+ * checked, region- and astral-aware) and handles the interact key.
  */
 export function InteractionSystem() {
   const { world, rapier } = useRapier();
-  const items = useMemo<Interactable[]>(() => PROPS.filter((p) => p.interact).map((p) => ({ prop: p, anchor: anchorFor(p) })), []);
   const focused = useRef<Interactable | null>(null);
   const timer = useRef(0);
+
+  // Sanctum props join the shared registry.
+  useEffect(() => {
+    const offs = PROPS.filter((p) => p.interact).map((p) =>
+      Interactables.add({
+        id: p.id,
+        region: 'sanctum',
+        position: anchorFor(p),
+        verb: p.interact!.verb,
+        label: p.interact!.label,
+        reach: p.type === 'portalRing' ? 3 : 0,
+        physicalOnly: true,
+        onInteract: () => interactWith(p),
+      }),
+    );
+    return () => offs.forEach((f) => f());
+  }, []);
 
   useEffect(
     () =>
@@ -79,7 +92,10 @@ export function InteractionSystem() {
           game.setInspect(null);
           return;
         }
-        if (focused.current && isGameplayActive()) interactWith(focused.current.prop);
+        if (focused.current && isGameplayActive()) {
+          worldEvents.emit({ type: 'interact', propId: focused.current.id });
+          focused.current.onInteract();
+        }
       }),
     [],
   );
@@ -93,20 +109,25 @@ export function InteractionSystem() {
       if (game.prompt) game.setPrompt(null);
       return;
     }
+    const region = useRegion.getState().current;
+    const astral = playerState.mode === 'astral';
     const eye = playerState.eye;
     const fwd = playerState.forward;
     let best: Interactable | null = null;
     let bestScore = -Infinity;
     const to = new THREE.Vector3();
-    for (const it of items) {
-      to.copy(it.anchor).sub(eye);
+    for (const it of Interactables.all()) {
+      if (it.region !== region) continue;
+      if (it.astralOnly && !astral) continue;
+      if (it.physicalOnly && astral) continue;
+      if (it.enabled && !it.enabled()) continue;
+      to.copy(it.position).sub(eye);
       const dist = to.length();
-      if (dist > RANGE + (it.prop.type === 'portalRing' ? 3 : 0)) continue;
+      if (dist > RANGE + (it.reach ?? 0)) continue;
       to.divideScalar(dist);
       const dot = to.dot(fwd);
       if (dot < CONE) continue;
-      // Line of sight: nothing solid well before the anchor.
-      const hit = world.castRay(new rapier.Ray(eye, to), dist, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC);
+      const hit = world.castRay(new rapier.Ray(eye, to), dist, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, QUERY.worldOnly);
       if (hit && hit.timeOfImpact < dist - 1.0) continue;
       const score = dot * 2 - dist * 0.3;
       if (score > bestScore) {
@@ -115,15 +136,13 @@ export function InteractionSystem() {
       }
     }
     focused.current = best;
-    game.setPrompt(best?.prop.interact ? { id: best.prop.id, verb: best.prop.interact.verb, label: best.prop.interact.label } : null);
-    // Close the inspect panel when walking away.
+    game.setPrompt(best ? { id: best.id, verb: best.verb, label: best.label } : null);
     if (game.inspect) {
-      const src = items.find((i) => i.prop.id === game.inspect!.id);
-      if (src && src.anchor.distanceTo(eye) > RANGE + 1.5) game.setInspect(null);
+      const src = Interactables.get(game.inspect.id);
+      if (src && src.position.distanceTo(eye) > RANGE + 1.5) game.setInspect(null);
     }
   });
 
-  // Hide any stale prompt when leaving gameplay.
   const screen = useGame((s) => s.screen);
   useEffect(() => {
     if (screen !== 'playing') getGame().setPrompt(null);

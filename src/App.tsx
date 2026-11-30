@@ -17,6 +17,14 @@ import { SettingsPanel } from './game/ui/SettingsPanel';
 import { ControlsPanel } from './game/ui/ControlsPanel';
 import { CalibrationScreen } from './game/ui/CalibrationScreen';
 import { HUD, Toasts } from './game/ui/HUD';
+import { Grimoire } from './game/ui/Grimoire';
+import { useProgress } from './game/state/progressStore';
+import { ScreenOverlay } from './game/vfx/ScreenOverlay';
+import { EncounterDirector } from './game/enemies/EncounterDirector';
+import { PortalStore } from './game/regions/portals';
+import { useRegion } from './game/regions/regions';
+import { useCombat } from './game/combat/combatStore';
+import { useMechanisms } from './game/regions/proving/mechanisms';
 
 async function persist() {
   const g = getGame();
@@ -49,6 +57,7 @@ export default function App() {
   const screen = useGame((s) => s.screen);
   const overlay = useGame((s) => s.overlay);
   const pointerLocked = useGame((s) => s.pointerLocked);
+  const quality = useSettings((s) => s.quality);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastUnlock = useRef(0);
 
@@ -59,6 +68,7 @@ export default function App() {
     const stopKeys = startKeyboardSpellInput();
     void (async () => {
       await useSettings.getState().load();
+      await useProgress.getState().load();
       await GestureEngine.init();
       const save = await loadGame();
       if (cancelled) return;
@@ -98,8 +108,19 @@ export default function App() {
     lock();
   }, [lock]);
 
+  const resetWorld = () => {
+    EncounterDirector.reset();
+    PortalStore.clear();
+    SpellSystem.releaseAll();
+    useMechanisms.getState().reset();
+    useCombat.getState().set({ hp: 100, dead: false, boss: null, encounter: null, notices: [] });
+    useRegion.getState().setCurrent('sanctum');
+    playerState.mode = 'physical';
+  };
+
   const startGame = useCallback(() => {
     const g = getGame();
+    resetWorld();
     g.newSession();
     g.setDiscoveredLore([]);
     g.setCurrentRoom('foyer');
@@ -113,6 +134,7 @@ export default function App() {
     const save = await loadGame();
     if (!save) return startGame();
     const g = getGame();
+    resetWorld();
     g.newSession();
     g.setDiscoveredLore(save.discoveredLore);
     g.setCurrentRoom(save.roomId);
@@ -148,6 +170,18 @@ export default function App() {
     document.addEventListener('pointerlockchange', onChange);
     document.addEventListener('pointerlockerror', onError);
     const offPress = InputManager.onPress((a) => {
+      if (a === 'grimoire') {
+        const g = getGame();
+        if (g.overlay === 'grimoire') closeOverlayRef.current();
+        else if (!g.overlay && (g.screen === 'playing' || g.screen === 'paused')) g.setOverlay('grimoire');
+        return;
+      }
+      if (a === 'gestureTest') {
+        const s = useSettings.getState();
+        s.set('gesturePreview', !s.gesturePreview);
+        getGame().toast(s.gesturePreview ? 'Gesture preview off: gestures cast spells' : 'Gesture preview on: gestures are shown, not cast');
+        return;
+      }
       if (a !== 'pause') return;
       if (performance.now() - lastUnlock.current < 350) return; // Esc already handled by unlock
       const g = getGame();
@@ -171,6 +205,8 @@ export default function App() {
     AudioManager.ui('back');
     if (g.screen === 'playing') lock();
   }, [lock]);
+  const closeOverlayRef = useRef(closeOverlay);
+  closeOverlayRef.current = closeOverlay;
   useEffect(() => {
     if (overlay && screen === 'playing') {
       InputManager.reset();
@@ -201,6 +237,7 @@ export default function App() {
     <div className="app">
       <GameCanvas onCreated={onCanvas} />
       <div className="layer">
+        <ScreenOverlay enabled={quality === 'low' && (screen === 'playing' || screen === 'paused')} />
         {(screen === 'playing' || screen === 'paused') && screen === 'playing' && <HUD />}
         {screen !== 'playing' && <Toasts />}
         <AnimatePresence>
@@ -217,6 +254,7 @@ export default function App() {
           {overlay === 'settings' && <SettingsPanel key="settings" onClose={closeOverlay} />}
           {overlay === 'controls' && <ControlsPanel key="controls" onClose={closeOverlay} />}
           {overlay === 'calibration' && <CalibrationScreen key="calibration" onClose={closeOverlay} />}
+          {overlay === 'grimoire' && <Grimoire key="grimoire" onClose={closeOverlay} />}
         </AnimatePresence>
       </div>
     </div>
