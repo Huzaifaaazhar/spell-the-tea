@@ -401,9 +401,9 @@ test('webcam hand tracking: landmarks, poses, gestures, casting, responsiveness'
     const noCasts = await page.evaluate(() => window.__mystic.commandBus.recent().filter((c) => c.source === 'gesture').length);
     assert(noCasts === 0, 'calibration test mode must not cast spells');
 
-    // Enable gesture casting, play, and confirm gestures produce spell commands.
-    await page.click('[role=switch][aria-label="Use gestures to cast spells"]');
-    await page.waitForFunction(() => window.__mystic.settings.getState().gestureCasting);
+    // Turning the camera on also turned gesture casting on (calibration itself never casts).
+    assert(await page.evaluate(() => window.__mystic.settings.getState().gestureCasting), 'enabling the camera turns gesture casting on');
+    assert(await page.isChecked('[role=switch][aria-label="Use gestures to cast spells"]').catch(async () => (await page.getAttribute('[role=switch][aria-label="Use gestures to cast spells"]', 'aria-checked')) === 'true'), 'the switch shows it');
     await page.keyboard.press('Escape');
     await startGame(page);
     await page.evaluate(() => {
