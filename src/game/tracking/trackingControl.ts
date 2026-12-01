@@ -13,6 +13,7 @@ export async function startTracking(): Promise<boolean> {
 export async function enableGestureCasting(): Promise<boolean> {
   useSettings.getState().set('gestureCasting', true);
   const ok = HandTrackingService.isRunning || (await startTracking());
+  if (ok) useSettings.getState().set('cameraChoice', 'on');
   if (!ok) {
     useSettings.getState().set('gestureCasting', false);
     const msg = useTracking.getState().message;
@@ -25,4 +26,5 @@ export async function enableGestureCasting(): Promise<boolean> {
 export function disableTracking() {
   HandTrackingService.stop();
   useSettings.getState().set('gestureCasting', false);
+  useSettings.getState().set('cameraChoice', 'off');
 }

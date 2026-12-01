@@ -39,6 +39,9 @@ import { chapterIntro } from './game/cinematics/library';
 import { useDialogue } from './game/dialogue/dialogueStore';
 import { useBanners } from './game/ui/storyBanners';
 import { TouchControls } from './game/ui/TouchControls';
+import { CameraPrompt } from './game/ui/CameraPrompt';
+import { enableGestureCasting } from './game/tracking/trackingControl';
+import { HandTrackingService } from './game/tracking/HandTrackingService';
 import { installTouchDetection, isTouchMode, useTouch } from './game/input/touch';
 
 function snapshot(): Omit<SaveGame, 'version' | 'savedAt'> {
@@ -70,6 +73,12 @@ async function persist() {
 }
 
 let portraitHinted = false;
+let cameraAsked = false;
+
+/** Called from the click that starts play: turn the camera back on if the player chose gestures before. */
+function resumeCameraIfChosen() {
+  if (useSettings.getState().cameraChoice === 'on' && !HandTrackingService.isRunning) void enableGestureCasting();
+}
 
 function ClickToPlay({ onClick }: { onClick: () => void }) {
   return (
@@ -198,6 +207,7 @@ export default function App() {
     playerState.teleport = { position: PLAYER_SPAWN.position, yaw: PLAYER_SPAWN.yaw, pitch: 0 };
     g.setScreen('playing');
     lock();
+    resumeCameraIfChosen();
     if (!new URLSearchParams(location.search).has('nointro')) useCinematic.getState().play(chapterIntro(1));
     void persist();
   }, [lock]);
@@ -230,6 +240,7 @@ export default function App() {
     playerState.teleport = { position: save.position, yaw: save.yaw, pitch: save.pitch };
     g.setScreen('playing');
     lock();
+    resumeCameraIfChosen();
     if (recovered) g.toast('Your last save was damaged; the previous one was restored.');
     else if (migratedFrom) g.toast('Your save was updated to the new version of the game.');
   }, [lock, startGame]);
@@ -319,6 +330,20 @@ export default function App() {
     }
   }, [overlay, screen]);
 
+  // Ask once about the hand-gesture camera, as soon as the player first has control.
+  const cameraChoice = useSettings((s) => s.cameraChoice);
+  useEffect(() => {
+    if (screen !== 'playing' || overlay !== null || story !== null || cameraChoice !== 'ask' || cameraAsked) return;
+    const t = window.setTimeout(() => {
+      const g = getGame();
+      if (g.screen === 'playing' && g.overlay === null && g.story === null && !cameraAsked && useSettings.getState().cameraChoice === 'ask') {
+        cameraAsked = true;
+        g.setOverlay('camera');
+      }
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, [screen, overlay, story, cameraChoice]);
+
   // Autosave while playing (and at story milestones, via campaign effects).
   useEffect(() => {
     if (screen !== 'playing') return;
@@ -366,6 +391,7 @@ export default function App() {
           {overlay === 'calibration' && <CalibrationScreen key="calibration" onClose={closeOverlay} />}
           {overlay === 'grimoire' && <Grimoire key="grimoire" onClose={closeOverlay} />}
           {overlay === 'codex' && <Codex key="codex" onClose={closeOverlay} />}
+          {overlay === 'camera' && <CameraPrompt key="camera" onClose={closeOverlay} />}
           {overlay === 'newgame' && <NewGameConfirm key="newgame" onConfirm={startGame} onCancel={() => getGame().setOverlay(null)} />}
         </AnimatePresence>
       </div>

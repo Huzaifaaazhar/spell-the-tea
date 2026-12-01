@@ -44,7 +44,10 @@ export function watchErrors(page) {
 export async function openGame(page, quality = 'low', query = 'testhooks&nointro') {
   await page.goto(`${ctx.BASE}/?${query}`);
   await page.waitForSelector('[data-testid=menu-start]', { timeout: 90000 });
-  await page.evaluate((q) => window.__mystic.settings.getState().set('quality', q), quality);
+  await page.evaluate((q) => {
+    window.__mystic.settings.getState().set('quality', q);
+    window.__mystic.settings.getState().set('cameraChoice', 'off');
+  }, quality);
 }
 
 /** Starts a new game. By default every spell and region is unlocked (free play) so systems can be tested in isolation. */

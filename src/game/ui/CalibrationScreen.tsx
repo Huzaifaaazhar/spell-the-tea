@@ -9,7 +9,7 @@ import { DEFAULT_PROFILE, deriveProfile, thresholdFor, type PoseSampleSet } from
 import { GESTURE_DEFINITIONS } from '../gestures/definitions';
 import { POSE_LABELS } from '../gestures/poseClassifier';
 import type { GestureId } from '../gestures/types';
-import { disableTracking, enableGestureCasting, startTracking } from '../tracking/trackingControl';
+import { disableTracking, enableGestureCasting } from '../tracking/trackingControl';
 import { LandmarkCanvas } from './LandmarkCanvas';
 import { Folio } from './Folio';
 import { Switch } from './primitives';
@@ -33,8 +33,8 @@ function CameraState() {
       <div className={common}>
         <div>
           <h3>Your camera is off</h3>
-          <p>Turn it on to see your hands tracked. Video stays on this device and is never uploaded.</p>
-          <button className="btn primary" data-testid="calib-enable-camera" onClick={() => void startTracking()}>
+          <p>Turn it on to cast spells with your hands and practise here. Video stays on this device and is never uploaded.</p>
+          <button className="btn primary" data-testid="calib-enable-camera" onClick={() => void enableGestureCasting()}>
             Turn on camera
           </button>
         </div>
@@ -55,7 +55,7 @@ function CameraState() {
         <h3>{status === 'denied' ? 'Camera access is blocked' : status === 'unavailable' ? 'No camera found' : status === 'in-use' ? 'Camera is busy' : 'Camera could not start'}</h3>
         <p>{message}</p>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button className="btn" onClick={() => void startTracking()}>
+          <button className="btn" onClick={() => void enableGestureCasting()}>
             Try again
           </button>
         </div>
@@ -268,7 +268,7 @@ export function CalibrationScreen({ onClose }: { onClose: () => void }) {
                 : 'The camera starts only when you ask. You can turn it off at any time.'}
             </p>
             {!running && status !== 'requesting-camera' && status !== 'loading-model' && (
-              <button className="btn" onClick={() => void startTracking()}>
+              <button className="btn" onClick={() => void enableGestureCasting()}>
                 Turn on camera
               </button>
             )}

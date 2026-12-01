@@ -39,6 +39,8 @@ export interface Settings {
   cinematics: boolean;
   /** Subtitles and objective text size. */
   textScale: number;
+  /** Hand-gesture camera: ask when play starts, turn it on automatically, or leave it off. */
+  cameraChoice: 'ask' | 'on' | 'off';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   skipSeenCinematics: false,
   cinematics: true,
   textScale: 1,
+  cameraChoice: 'ask',
 };
 
 interface SettingsState extends Settings {

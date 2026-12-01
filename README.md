@@ -110,8 +110,9 @@ fullscreen in landscape (swiping back out of fullscreen pauses).
 | Conversations | Tap to continue, hold to skip |
 | Skip a cinematic | Hold the screen |
 
-**Phone camera gestures.** Gesture casting works with the front camera (open
-*Gesture calibration* and turn the camera on). On a phone the game starts in
+**Phone camera gestures.** The first time you get control, the game asks
+*Cast with your hands?*; *Turn on camera* brings up the browser's camera
+permission request (the answer is remembered; change it in Settings). On a phone the game starts in
 one-hand mode, since the other hand usually holds the device, and every spell
 has a one-hand gesture:
 

@@ -65,7 +65,7 @@ async function openGame(page, query = '') {
   // nointro: these tests exercise the foundation systems, not the story's opening cinematic.
   await page.goto(`${BASE}/?testhooks&nointro${query ? `&${query.replace(/^\?/, '')}` : ''}`);
   await page.waitForSelector('[data-testid=menu-start]', { timeout: 90000 });
-  await page.evaluate(() => window.__mystic.settings.getState().set('quality', 'low'));
+  await page.evaluate(() => { window.__mystic.settings.getState().set('quality', 'low'); window.__mystic.settings.getState().set('cameraChoice', 'off'); });
 }
 
 async function startGame(page) {

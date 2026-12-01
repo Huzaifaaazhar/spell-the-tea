@@ -30,7 +30,10 @@ async function phone(browser, { viewport = LANDSCAPE, story = false, query = 'te
   const cdp = await context.newCDPSession(page);
   await page.goto(`${ctx.BASE}/?${query}`);
   await page.waitForSelector('[data-testid=menu-start]', { timeout: 90000 });
-  await page.evaluate(() => window.__mystic.settings.getState().set('quality', 'low'));
+  await page.evaluate(() => {
+    window.__mystic.settings.getState().set('quality', 'low');
+    window.__mystic.settings.getState().set('cameraChoice', 'off');
+  });
   return { page, cdp, errors, viewport };
 }
 

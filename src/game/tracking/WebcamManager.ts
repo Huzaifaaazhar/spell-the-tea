@@ -76,6 +76,12 @@ class WebcamManagerImpl {
       });
     }
 
+    // Some mobile browsers (iOS Safari) only deliver frames from a video that is in the page.
+    if (!this.video.isConnected && document.body) {
+      Object.assign(this.video.style, { position: 'fixed', left: '0', top: '0', width: '2px', height: '2px', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
+      this.video.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(this.video);
+    }
     this.video.srcObject = this.stream;
     try {
       await this.video.play();

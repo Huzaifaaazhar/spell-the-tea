@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export type Screen = 'loading' | 'menu' | 'playing' | 'paused';
-export type Overlay = null | 'settings' | 'controls' | 'calibration' | 'grimoire' | 'codex' | 'newgame';
+export type Overlay = null | 'settings' | 'controls' | 'calibration' | 'grimoire' | 'codex' | 'newgame' | 'camera';
 export type CodexTab = 'journal' | 'map' | 'relics';
 /** Story moments that take control away from the player. */
 export type StoryMode = null | 'dialogue' | 'cinematic';

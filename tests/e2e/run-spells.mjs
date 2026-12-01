@@ -164,7 +164,7 @@ test('Telekinesis throw hits an enemy (Hurl combination)', async ({ browser }) =
 
 test('Sling Ring Portal: validates placement, opens a live portal, carries the player and objects', async ({ browser }) => {
   const { page, errors } = await fresh(browser, [960, 540]);
-  await page.evaluate(() => window.__mystic.settings.getState().set('quality', 'medium'));
+  await page.evaluate(() => { window.__mystic.settings.getState().set('quality', 'medium'); window.__mystic.settings.getState().set('cameraChoice', 'off'); });
   // Too close to a wall: refused with a reason.
   await teleport(page, [1.3, 0.05, -14], E);
   await page.keyboard.press('Digit6');

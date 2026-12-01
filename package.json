@@ -12,13 +12,14 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "node tests/e2e/run-e2e.mjs && node tests/e2e/run-spells.mjs && node tests/e2e/run-campaign.mjs && node tests/e2e/run-touch.mjs && node tests/e2e/run-stuck.mjs",
+    "e2e": "node tests/e2e/run-e2e.mjs && node tests/e2e/run-spells.mjs && node tests/e2e/run-campaign.mjs && node tests/e2e/run-touch.mjs && node tests/e2e/run-stuck.mjs && node tests/e2e/run-camera.mjs",
     "postinstall": "node scripts/copy-mediapipe.mjs",
     "e2e:core": "node tests/e2e/run-e2e.mjs",
     "e2e:spells": "node tests/e2e/run-spells.mjs",
     "e2e:campaign": "node tests/e2e/run-campaign.mjs",
     "e2e:touch": "node tests/e2e/run-touch.mjs",
-    "e2e:stuck": "node tests/e2e/run-stuck.mjs"
+    "e2e:stuck": "node tests/e2e/run-stuck.mjs",
+    "e2e:camera": "node tests/e2e/run-camera.mjs"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.0",
