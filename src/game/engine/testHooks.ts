@@ -38,6 +38,8 @@ import { AudioManager } from '../audio/AudioManager';
 
 /** Read-only-ish handles for automated browser tests and debugging. */
 import { useTouch } from '../input/touch';
+import { playerPhysics } from '../player/PlayerController';
+import { unstuckState } from '../player/unstuck';
 
 export function exposeTestHooks() {
   (window as unknown as Record<string, unknown>).__mystic = {
@@ -81,5 +83,7 @@ export function exposeTestHooks() {
     Interactables,
     AudioManager,
     touch: useTouch,
+    playerPhysics,
+    unstuckState,
   };
 }

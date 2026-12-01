@@ -8,6 +8,7 @@ import { getSettings } from '../state/settingsStore';
 import { getGame, isGameplayActive } from '../state/gameStore';
 import { PLAYER_SPAWN, roomAt } from '../../data/sanctumLayout';
 import { COLLISION, QUERY } from '../physics/groups';
+import { resetUnstuck, updateUnstuck } from './unstuck';
 import { movingPlatforms } from '../physics/movingPlatforms';
 import { gravityZones } from '../physics/gravityZones';
 import { campaign } from '../campaign/campaignStore';
@@ -30,8 +31,13 @@ const desired = { x: 0, y: 0, z: 0 };
  * Owns movement, look angles, jumping and collision. Camera, hands and
  * other systems read the results from `playerState`.
  */
+/** Physics handles for diagnostics and tests (stuck detection, probes). */
+export const playerPhysics: { world: unknown; rapier: unknown; collider: RapierCollider | null; controller: unknown } = { world: null, rapier: null, collider: null, controller: null };
+
 export function PlayerController() {
   const { world, rapier } = useRapier();
+  playerPhysics.world = world;
+  playerPhysics.rapier = rapier;
   const body = useRef<RapierRigidBody>(null);
   const collider = useRef<RapierCollider>(null);
   const kcc = useRef<KinematicCharacterController | null>(null);
@@ -46,6 +52,7 @@ export function PlayerController() {
     c.setSlideEnabled(true);
     c.setApplyImpulsesToDynamicBodies(false);
     kcc.current = c;
+    playerPhysics.controller = c;
     if (!playerState.teleport && playerState.position.lengthSq() === 0) {
       playerState.teleport = { position: PLAYER_SPAWN.position, yaw: PLAYER_SPAWN.yaw, pitch: 0 };
     }
@@ -62,6 +69,7 @@ export function PlayerController() {
   useFrame((_, rawDt) => {
     const b = body.current;
     const col = collider.current;
+    playerPhysics.collider = col;
     const controller = kcc.current;
     if (!b || !col || !controller) return;
     const dt = Math.min(rawDt, 1 / 20);
@@ -79,6 +87,7 @@ export function PlayerController() {
       b.setTranslation(p, true);
       b.setNextKinematicTranslation(p);
       world.propagateModifiedBodyPositionsToColliders();
+      resetUnstuck();
       return;
     }
 
@@ -190,9 +199,24 @@ export function PlayerController() {
       }
       if (ny > 6) desired.y = Math.min(desired.y, 0);
     }
-    controller.computeColliderMovement(col, desired, undefined, astral ? QUERY.astralPlayer : QUERY.physicalPlayer);
-    const moved = controller.computedMovement();
+    const groups = astral ? QUERY.astralPlayer : QUERY.physicalPlayer;
+    controller.computeColliderMovement(col, desired, undefined, groups);
+    let mv = controller.computedMovement();
+    const moved = { x: mv.x, y: mv.y, z: mv.z };
     const nowGrounded = controller.computedGrounded();
+    // The controller can refuse a "slide plus stick-to-ground" move at seams where a
+    // wall piece meets the floor (it then reports zero movement in every direction).
+    // Retry the horizontal part on its own; snapping to the ground resumes next frame.
+    const wantH = Math.hypot(desired.x, desired.z);
+    if (t.wasGrounded && desired.y <= 0 && wantH > 1e-4 && Math.hypot(moved.x, moved.z) < wantH * 0.25) {
+      controller.computeColliderMovement(col, { x: desired.x, y: 0, z: desired.z }, undefined, groups);
+      mv = controller.computedMovement();
+      if (Math.hypot(mv.x, mv.z) > Math.hypot(moved.x, moved.z) + 1e-4) {
+        moved.x = mv.x;
+        moved.z = mv.z;
+        moved.y = Math.min(0, moved.y);
+      }
+    }
 
     // Remove velocity blocked by walls/ceilings so it doesn't accumulate.
     if (Math.abs(desired.x) > 1e-6 && Math.abs(moved.x) < Math.abs(desired.x) * 0.5) vel.x = moved.x / dt;
@@ -224,6 +248,16 @@ export function PlayerController() {
       if (astral) playerState.mode = 'physical';
       damagePlayer({ amount: 10, type: 'void', source: 'fall' });
       return;
+    }
+    // Never stay trapped: overlaps and wedges are resolved to the nearest free spot.
+    const trying = active && hasInput;
+    const progress = wantH > 1e-4 ? Math.hypot(moved.x, moved.z) / wantH : 1;
+    const freed = updateUnstuck({ world, rapier, collider: col, controller, groups, halfHeight: HALF_HEIGHT, radius: C.radius }, dt, trying, progress, nowGrounded);
+    if (freed) {
+      next.x = freed.x;
+      next.y = freed.y;
+      next.z = freed.z;
+      vel.set(0, 0, 0);
     }
     b.setTranslation(next, true);
     b.setNextKinematicTranslation(next);

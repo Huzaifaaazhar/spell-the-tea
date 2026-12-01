@@ -121,7 +121,9 @@ function SecretPanel() {
   return (
     <>
       <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[-2.2, 1.3, -14]}>
-        <CuboidCollider args={[0.14, 1.3, 1.0]} collisionGroups={COLLISION.world} />
+        {/* Inside the wall's thickness, sunk below the floor and overlapping the jambs, so
+            there are no flush seams for the player to catch on. */}
+        <CuboidCollider args={[0.11, 1.4, 1.03]} position={[0, -0.1, 0]} collisionGroups={COLLISION.world} />
       </RigidBody>
       <group ref={mesh} position={[-2.2, 1.3, -14]}>
         <mesh material={getMaterial('surface:darkStone')} castShadow>
