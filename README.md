@@ -407,6 +407,24 @@ each gesture shows live progress and a strictness slider; nothing is cast
 there. In game, press **T** for gesture preview (recognised gestures are shown
 but not cast).
 
+## Never stuck
+
+Movement uses Rapier's kinematic character controller, which can't move out of
+something it already overlaps and occasionally refuses every direction where
+several colliders meet. Two layers keep the player free:
+
+- A grounded move that comes back blocked is retried horizontally (the cause
+  of the old trap at the archive's secret panel).
+- A safety net (`src/game/player/unstuck.ts`): if you try to move and get
+  nowhere for about half a second, it checks whether you overlap something
+  solid or no direction is open; if so you are moved to the nearest clear spot,
+  or back to where you last stood freely. Pushing into an ordinary wall never
+  triggers it.
+
+`npm run e2e:stuck` walks through every doorway both ways, bumps into walls and
+corners in eight directions from every room and every world's arrival point,
+and checks you can always move away.
+
 ## Saving
 
 Saves live in IndexedDB (`mystic-arts` database): campaign progress, current

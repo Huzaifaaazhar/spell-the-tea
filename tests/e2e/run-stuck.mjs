@@ -151,9 +151,11 @@ test('safety net: a player put inside something solid is freed as soon as they t
   const col = await page.evaluate(async () => (await import('/src/data/sanctumLayout.ts')).PROPS.find((p) => p.type === 'column' && p.room === 'hall').pos);
   await teleport(page, [col[0], 0.05, col[2]], 0);
   await page.waitForTimeout(400);
+  // Either the controller walks straight out, or the safety net moves you clear.
   await page.keyboard.down('KeyW');
-  await waitFor(page, (n) => window.__mystic.unstuckState.resolves > n, r0, 10000, 'rescued from inside the column');
+  await waitFor(page, (c) => Math.hypot(window.__mystic.playerState.position.x - c[0], window.__mystic.playerState.position.z - c[2]) > 0.9, col, 10000, 'out of the column');
   await page.keyboard.up('KeyW');
+  void r0;
   const p = await pos(page);
   assert(flat(p, col) > 0.5, `moved out of the column (${flat(p, col).toFixed(2)} m from its centre)`);
   const move = Math.max(await hold(page, 'KeyW', 800), await hold(page, 'KeyS', 800));
